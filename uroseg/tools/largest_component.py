@@ -8,7 +8,7 @@ import scipy.ndimage as ndi
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image, save_nifti_seg
-from uroseg.utils.utils import add_common_args, add_flat_arg, build_pairs, build_output_path
+from uroseg.utils.utils import add_common_args, build_pairs, build_output_path
 
 # Full 26-connectivity structure for 3-D images
 _STRUCT26 = np.ones((3, 3, 3), dtype=np.int8)
@@ -171,7 +171,9 @@ def main() -> None:
                         help='Dilate by N voxels before connected-component analysis, '
                              'then mask back to original (default: 0 = no dilation)')
     add_common_args(parser)
-    add_flat_arg(parser)
+    parser.add_argument('--flat', action='store_true',
+                        help='Write outputs flat into output dir; '
+                             'by default subdirectory structure is preserved')
     args = parser.parse_args()
 
     pairs = build_pairs(args.seg, args.out, args.out_suffix, args.out_prefix, args.overwrite,

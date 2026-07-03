@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image as PILImage, ImageDraw, ImageFont
 from tqdm.contrib.concurrent import process_map
 
-from uroseg.utils.utils import add_common_args, add_flat_arg, collect_niftis
+from uroseg.utils.utils import add_common_args, collect_niftis
 
 
 def _parse_label_text(args_list: list[str]) -> dict[int, str]:
@@ -312,7 +312,9 @@ def main() -> None:
         help='Text labels on the left: JSON file or space-separated label:text pairs',
     )
     add_common_args(parser)
-    add_flat_arg(parser)
+    parser.add_argument('--flat', action='store_true',
+                        help='Write outputs flat into output dir; '
+                             'by default subdirectory structure is preserved')
     args = parser.parse_args()
 
     base_dir = Path(args.img) if not args.flat and Path(args.img).is_dir() else None

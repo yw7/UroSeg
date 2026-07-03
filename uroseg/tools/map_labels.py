@@ -8,7 +8,7 @@ import numpy as np
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image, save_nifti_seg
-from uroseg.utils.utils import add_common_args, add_flat_arg, build_pairs, build_output_path, collect_niftis
+from uroseg.utils.utils import add_common_args, build_pairs, build_output_path, collect_niftis
 
 
 def map_labels(data: np.ndarray, mapping: dict, keep_unmapped: bool = False) -> np.ndarray:
@@ -138,7 +138,9 @@ def main() -> None:
              'where it is zero',
     )
     add_common_args(parser)
-    add_flat_arg(parser)
+    parser.add_argument('--flat', action='store_true',
+                        help='Write outputs flat into output dir; '
+                             'by default subdirectory structure is preserved')
     args = parser.parse_args()
 
     map_list = args.map

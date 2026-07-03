@@ -6,7 +6,7 @@ from pathlib import Path
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image
-from uroseg.utils.utils import add_common_args, add_flat_arg, build_pairs, build_output_path
+from uroseg.utils.utils import add_common_args, build_pairs, build_output_path
 
 
 def cpdir_file(
@@ -62,7 +62,9 @@ def main() -> None:
     parser.add_argument('--img-prefix', default='',
                         help='Only process images whose stem starts with this prefix')
     add_common_args(parser)
-    add_flat_arg(parser)
+    parser.add_argument('--flat', action='store_true',
+                        help='Write outputs flat into output dir; '
+                             'by default subdirectory structure is preserved')
     args = parser.parse_args()
 
     pairs = build_pairs(args.img, args.out, args.out_suffix, args.out_prefix, args.overwrite,

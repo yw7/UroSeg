@@ -13,12 +13,6 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
                         help='Suppress progress bar and non-error output')
 
 
-def add_flat_arg(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument('--flat', action='store_true',
-                        help='Write outputs flat into output dir; '
-                             'by default subdirectory structure is preserved')
-
-
 def collect_niftis(path: str | Path, *, suffix: str = "", prefix: str = "") -> list[Path]:
     path = Path(path)
     if path.is_file():
