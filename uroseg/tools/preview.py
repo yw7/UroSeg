@@ -141,25 +141,25 @@ def _build_jpg_path(
 
 
 def preview_file(
-    input: Path | str,
+    img: Path | str,
     output: Path | str,
     seg: Path | str | None = None,
     orient: str = 'sag',
     sliceloc: float = 0.5,
     label_text_right: dict[int, str] | None = None,
     label_text_left: dict[int, str] | None = None,
-    out_suffix: str = "_preview",
+    out_suffix: str = "",
     out_prefix: str = "",
     overwrite: bool = False,
 ) -> Path:
-    input_path = Path(input)
+    img_path = Path(img)
     output_path = Path(output)
     if not str(output_path).endswith('.jpg'):
-        output_path = _build_jpg_path(input_path, output_path, out_prefix, out_suffix, orient, sliceloc)
-    img = Image.load(input_path)
+        output_path = _build_jpg_path(img_path, output_path, out_prefix, out_suffix, orient, sliceloc)
+    image = Image.load(img_path)
     seg_data = Image.load(seg).data if seg else None
     rgb = preview(
-        img.data, seg_data,
+        image.data, seg_data,
         orient=orient, sliceloc=sliceloc,
         label_text_right=label_text_right,
         label_text_left=label_text_left,
@@ -170,20 +170,25 @@ def preview_file(
 
 
 def preview_dir(
-    input_dir: Path | str,
+    img_dir: Path | str,
     output_dir: Path | str,
     seg_dir: Path | str | None = None,
     orient: str = 'sag',
     sliceloc: float = 0.5,
     label_text_right: dict[int, str] | None = None,
     label_text_left: dict[int, str] | None = None,
-    out_suffix: str = "_preview",
+    out_suffix: str = "",
     out_prefix: str = "",
+    img_suffix: str = "",
+    img_prefix: str = "",
+    seg_suffix: str = "",
+    seg_prefix: str = "",
     overwrite: bool = False,
     n_jobs: int = 1,
 ) -> None:
-    imgs = collect_niftis(input_dir)
-    segs = collect_niftis(seg_dir) if seg_dir else [None] * len(imgs)
+    imgs = collect_niftis(img_dir, in_suffix=img_suffix, in_prefix=img_prefix)
+    segs = (collect_niftis(seg_dir, in_suffix=seg_suffix, in_prefix=seg_prefix)
+            if seg_dir else [None] * len(imgs))
     out = Path(output_dir)
     triples = [
         (i, s, _build_jpg_path(i, out, out_prefix, out_suffix, orient, sliceloc))
@@ -214,8 +219,16 @@ def main() -> None:
     parser.add_argument('--img', '-i', required=True, help='Input image file or folder')
     parser.add_argument('--seg', '-s', default=None, help='Input seg file or folder (optional)')
     parser.add_argument('--out', '-o', required=True, help='Output folder')
-    parser.add_argument('--out-suffix', default='_preview', help='Output filename suffix')
+    parser.add_argument('--out-suffix', default='', help='Output filename suffix')
     parser.add_argument('--out-prefix', default='', help='Output filename prefix')
+    parser.add_argument('--img-suffix', default='',
+                        help='Only process images whose stem ends with this suffix')
+    parser.add_argument('--img-prefix', default='',
+                        help='Only process images whose stem starts with this prefix')
+    parser.add_argument('--seg-suffix', default='',
+                        help='Only process segs whose stem ends with this suffix')
+    parser.add_argument('--seg-prefix', default='',
+                        help='Only process segs whose stem starts with this prefix')
     parser.add_argument(
         '--orient', '-t',
         default='sag',
@@ -248,8 +261,9 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    imgs = collect_niftis(args.img)
-    segs = collect_niftis(args.seg) if args.seg else [None] * len(imgs)
+    imgs = collect_niftis(args.img, in_suffix=args.img_suffix, in_prefix=args.img_prefix)
+    segs = (collect_niftis(args.seg, in_suffix=args.seg_suffix, in_prefix=args.seg_prefix)
+            if args.seg else [None] * len(imgs))
     if args.seg and len(segs) != len(imgs):
         print(
             f'Mismatch: {len(imgs)} images vs {len(segs)} segs.',

@@ -697,7 +697,7 @@ def test_transform_seg2image_cli_nearest(img_file, seg_file, tmp_path):
     result = subprocess.run(
         [sys.executable, '-m', 'uroseg.cli', 'transform_seg2image',
          '--seg', str(seg_file), '--img', str(img_file),
-         '--out-seg', str(out), '--seg-suffix', '_transformed',
+         '--out-seg', str(out), '--out-suffix', '_transformed',
          '--interpolation', 'nearest'],
         capture_output=True, text=True
     )
@@ -713,7 +713,7 @@ def test_transform_seg2image_cli_linear(img_file, seg_file, tmp_path):
     result = subprocess.run(
         [sys.executable, '-m', 'uroseg.cli', 'transform_seg2image',
          '--seg', str(seg_file), '--img', str(img_file),
-         '--out-seg', str(out), '--seg-suffix', '_transformed',
+         '--out-seg', str(out), '--out-suffix', '_transformed',
          '--interpolation', 'linear'],
         capture_output=True, text=True
     )
@@ -731,7 +731,7 @@ def test_transform_seg2image_cli(img_file, seg_file, tmp_path):
     result = subprocess.run(
         [sys.executable, '-m', 'uroseg.cli', 'transform_seg2image',
          '--seg', str(seg_file), '--img', str(img_file),
-         '--out-seg', str(out), '--seg-suffix', '_transformed'],
+         '--out-seg', str(out), '--out-suffix', '_transformed'],
         capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
@@ -899,3 +899,34 @@ def test_resample_dir_img_prefix(tmp_path):
     resample_dir(in_dir, out_dir, mm=2.0, img_prefix='sub-', out_suffix='', overwrite=True)
     assert (out_dir / 'sub-01.nii.gz').exists()
     assert not (out_dir / 'pat-01.nii.gz').exists()
+
+
+# ── crop dir filtering ─────────────────────────────────────────────────────
+
+
+def test_crop_dir_img_and_seg_suffix(tmp_path):
+    import nibabel as nib
+    img_dir = tmp_path / 'imgs'
+    img_dir.mkdir()
+    seg_dir = tmp_path / 'segs'
+    seg_dir.mkdir()
+    out_dir = tmp_path / 'out'
+
+    affine = np.eye(4)
+    img_data = np.ones((10, 10, 10), dtype=np.float32)
+    seg_data = np.zeros((10, 10, 10), dtype=np.uint8)
+    seg_data[3:7, 3:7, 3:7] = 1
+
+    # Matching pair (T1w / seg)
+    nib.save(nib.Nifti1Image(img_data, affine), str(img_dir / 'sub01_T1w.nii.gz'))
+    nib.save(nib.Nifti1Image(seg_data, affine), str(seg_dir / 'sub01_seg.nii.gz'))
+    # Non-matching (should be filtered out)
+    nib.save(nib.Nifti1Image(img_data, affine), str(img_dir / 'sub01_T2w.nii.gz'))
+    nib.save(nib.Nifti1Image(seg_data, affine), str(seg_dir / 'sub01_other.nii.gz'))
+
+    from uroseg.tools.crop import crop_dir
+    crop_dir(img_dir, seg_dir, out_dir,
+             img_suffix='_T1w', seg_suffix='_seg',
+             out_suffix='', overwrite=True)
+    assert (out_dir / 'sub01_T1w.nii.gz').exists()
+    assert not (out_dir / 'sub01_T2w.nii.gz').exists()

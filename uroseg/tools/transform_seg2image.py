@@ -93,13 +93,13 @@ def transform_seg2image_file(
     img: Path | str,
     output: Path | str,
     interpolation: str = 'nearest',
-    seg_suffix: str = "_transformed",
-    seg_prefix: str = "",
+    out_suffix: str = "",
+    out_prefix: str = "",
     overwrite: bool = False,
 ) -> Path:
     seg_path, img_path, output_path = Path(seg), Path(img), Path(output)
     if not output_path.suffix:
-        output_path = build_output_path(seg_path, output_path, seg_prefix, seg_suffix)
+        output_path = build_output_path(seg_path, output_path, out_prefix, out_suffix)
     seg_img = Image.load(seg_path)
     ref = Image.load(img_path)
     result = transform_seg2image(seg_img, ref, interpolation=interpolation)
@@ -116,27 +116,32 @@ def transform_seg2image_dir(
     img_dir: Path | str,
     output_dir: Path | str,
     interpolation: str = 'nearest',
-    seg_suffix: str = "_transformed",
+    out_suffix: str = "",
+    out_prefix: str = "",
+    seg_suffix: str = "",
     seg_prefix: str = "",
+    img_suffix: str = "",
+    img_prefix: str = "",
     overwrite: bool = False,
     n_jobs: int = 1,
 ) -> None:
-    segs = collect_niftis(seg_dir)
-    imgs = collect_niftis(img_dir)
+    segs = collect_niftis(seg_dir, in_suffix=seg_suffix, in_prefix=seg_prefix)
+    imgs = collect_niftis(img_dir, in_suffix=img_suffix, in_prefix=img_prefix)
     if len(segs) != len(imgs):
         print(f"Mismatch: {len(segs)} segs vs {len(imgs)} images.", file=sys.stderr)
         return
     out = Path(output_dir)
     pairs = [
-        (s, i, build_output_path(s, out, seg_prefix, seg_suffix))
+        (s, i, build_output_path(s, out, out_prefix, out_suffix))
         for s, i in zip(segs, imgs)
-        if overwrite or not build_output_path(s, out, seg_prefix, seg_suffix).exists()
+        if overwrite or not build_output_path(s, out, out_prefix, out_suffix).exists()
     ]
     seg_paths = [p[0] for p in pairs]
     img_paths = [p[1] for p in pairs]
     out_paths = [p[2] for p in pairs]
     process_map(
-        functools.partial(transform_seg2image_file, interpolation=interpolation, overwrite=overwrite),
+        functools.partial(transform_seg2image_file, interpolation=interpolation,
+                          overwrite=overwrite),
         seg_paths, img_paths, out_paths,
         max_workers=n_jobs,
         disable=False,
@@ -151,8 +156,16 @@ def main() -> None:
     parser.add_argument('--seg', '-s', required=True, help='Input seg file or folder')
     parser.add_argument('--img', '-i', required=True, help='Reference image file or folder')
     parser.add_argument('--out-seg', required=True, help='Output seg folder')
-    parser.add_argument('--seg-suffix', default='_transformed', help='Output seg suffix')
-    parser.add_argument('--seg-prefix', default='', help='Output seg prefix')
+    parser.add_argument('--out-suffix', default='', help='Output seg filename suffix')
+    parser.add_argument('--out-prefix', default='', help='Output seg filename prefix')
+    parser.add_argument('--seg-suffix', default='',
+                        help='Only process segs whose stem ends with this suffix')
+    parser.add_argument('--seg-prefix', default='',
+                        help='Only process segs whose stem starts with this prefix')
+    parser.add_argument('--img-suffix', default='',
+                        help='Only process images whose stem ends with this suffix')
+    parser.add_argument('--img-prefix', default='',
+                        help='Only process images whose stem starts with this prefix')
     parser.add_argument('--interpolation', '-x', default='nearest',
                         choices=['nearest', 'linear', 'label'],
                         help='Interpolation method: nearest (default), linear, or label '
@@ -160,8 +173,8 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    segs = collect_niftis(args.seg)
-    imgs = collect_niftis(args.img)
+    segs = collect_niftis(args.seg, in_suffix=args.seg_suffix, in_prefix=args.seg_prefix)
+    imgs = collect_niftis(args.img, in_suffix=args.img_suffix, in_prefix=args.img_prefix)
 
     if len(segs) != len(imgs):
         print(f"Mismatch: {len(segs)} segs vs {len(imgs)} images.", file=sys.stderr)
@@ -169,16 +182,17 @@ def main() -> None:
 
     out_dir = Path(args.out_seg)
     pairs = [
-        (s, i, build_output_path(s, out_dir, args.seg_prefix, args.seg_suffix))
+        (s, i, build_output_path(s, out_dir, args.out_prefix, args.out_suffix))
         for s, i in zip(segs, imgs)
         if args.overwrite
-        or not build_output_path(s, out_dir, args.seg_prefix, args.seg_suffix).exists()
+        or not build_output_path(s, out_dir, args.out_prefix, args.out_suffix).exists()
     ]
     seg_paths = [p[0] for p in pairs]
     img_paths = [p[1] for p in pairs]
     out_paths = [p[2] for p in pairs]
     process_map(
-        functools.partial(transform_seg2image_file, interpolation=args.interpolation, overwrite=args.overwrite),
+        functools.partial(transform_seg2image_file, interpolation=args.interpolation,
+                          overwrite=args.overwrite),
         seg_paths, img_paths, out_paths,
         max_workers=args.max_workers,
         disable=args.quiet,
