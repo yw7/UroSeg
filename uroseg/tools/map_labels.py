@@ -84,11 +84,12 @@ def map_labels_dir(
     seg_suffix: str = "",
     seg_prefix: str = "",
     overwrite: bool = False,
+    keep_structure: bool = True,
     n_jobs: int = 1,
 ) -> None:
     int_map = {int(k): int(v) for k, v in map.items()}
     pairs = build_pairs(seg_dir, output_dir, out_suffix, out_prefix, overwrite,
-                        suffix=seg_suffix, prefix=seg_prefix)
+                        suffix=seg_suffix, prefix=seg_prefix, keep_structure=keep_structure)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
@@ -152,7 +153,7 @@ def main() -> None:
         }
 
     pairs = build_pairs(args.seg, args.out, args.out_suffix, args.out_prefix, args.overwrite,
-                        suffix=args.seg_suffix, prefix=args.seg_prefix)
+                        suffix=args.seg_suffix, prefix=args.seg_prefix, keep_structure=not args.flat)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(

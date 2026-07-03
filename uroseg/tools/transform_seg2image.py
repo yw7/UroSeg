@@ -123,6 +123,7 @@ def transform_seg2image_dir(
     img_suffix: str = "",
     img_prefix: str = "",
     overwrite: bool = False,
+    keep_structure: bool = True,
     n_jobs: int = 1,
 ) -> None:
     segs = collect_niftis(seg_dir, suffix=seg_suffix, prefix=seg_prefix)
@@ -130,11 +131,12 @@ def transform_seg2image_dir(
     if len(segs) != len(imgs):
         print(f"Mismatch: {len(segs)} segs vs {len(imgs)} images.", file=sys.stderr)
         return
+    base_dir = Path(seg_dir) if keep_structure else None
     out = Path(output_dir)
     pairs = [
-        (s, i, build_output_path(s, out, out_prefix, out_suffix))
+        (s, i, build_output_path(s, out, out_prefix, out_suffix, base_dir))
         for s, i in zip(segs, imgs)
-        if overwrite or not build_output_path(s, out, out_prefix, out_suffix).exists()
+        if overwrite or not build_output_path(s, out, out_prefix, out_suffix, base_dir).exists()
     ]
     seg_paths = [p[0] for p in pairs]
     img_paths = [p[1] for p in pairs]
@@ -180,12 +182,13 @@ def main() -> None:
         print(f"Mismatch: {len(segs)} segs vs {len(imgs)} images.", file=sys.stderr)
         sys.exit(1)
 
+    base_dir = Path(args.seg) if not args.flat and Path(args.seg).is_dir() else None
     out_dir = Path(args.out_seg)
     pairs = [
-        (s, i, build_output_path(s, out_dir, args.out_prefix, args.out_suffix))
+        (s, i, build_output_path(s, out_dir, args.out_prefix, args.out_suffix, base_dir))
         for s, i in zip(segs, imgs)
         if args.overwrite
-        or not build_output_path(s, out_dir, args.out_prefix, args.out_suffix).exists()
+        or not build_output_path(s, out_dir, args.out_prefix, args.out_suffix, base_dir).exists()
     ]
     seg_paths = [p[0] for p in pairs]
     img_paths = [p[1] for p in pairs]

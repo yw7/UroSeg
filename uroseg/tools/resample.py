@@ -42,10 +42,11 @@ def resample_dir(
     img_suffix: str = "",
     img_prefix: str = "",
     overwrite: bool = False,
+    keep_structure: bool = True,
     n_jobs: int = 1,
 ) -> None:
     pairs = build_pairs(img_dir, output_dir, out_suffix, out_prefix, overwrite,
-                        suffix=img_suffix, prefix=img_prefix)
+                        suffix=img_suffix, prefix=img_prefix, keep_structure=keep_structure)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
@@ -77,7 +78,7 @@ def main() -> None:
     args = parser.parse_args()
 
     pairs = build_pairs(args.img, args.out, args.out_suffix, args.out_prefix, args.overwrite,
-                        suffix=args.img_suffix, prefix=args.img_prefix)
+                        suffix=args.img_suffix, prefix=args.img_prefix, keep_structure=not args.flat)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(

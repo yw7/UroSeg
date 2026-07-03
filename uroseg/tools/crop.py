@@ -45,6 +45,7 @@ def crop_dir(
     seg_suffix: str = "",
     seg_prefix: str = "",
     overwrite: bool = False,
+    keep_structure: bool = True,
     n_jobs: int = 1,
 ) -> None:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
@@ -52,11 +53,12 @@ def crop_dir(
     if len(imgs) != len(segs):
         print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
         return
+    base_dir = Path(img_dir) if keep_structure else None
     out = Path(output_dir)
     triples = [
-        (i, s, build_output_path(i, out, out_prefix, out_suffix))
+        (i, s, build_output_path(i, out, out_prefix, out_suffix, base_dir))
         for i, s in zip(imgs, segs)
-        if overwrite or not build_output_path(i, out, out_prefix, out_suffix).exists()
+        if overwrite or not build_output_path(i, out, out_prefix, out_suffix, base_dir).exists()
     ]
     img_paths = [t[0] for t in triples]
     seg_paths = [t[1] for t in triples]
@@ -99,12 +101,13 @@ def main() -> None:
         print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
         sys.exit(1)
 
+    base_dir = Path(args.img) if not args.flat and Path(args.img).is_dir() else None
     out_dir = Path(args.out)
     triples = [
-        (img, seg, build_output_path(img, out_dir, args.out_prefix, args.out_suffix))
+        (img, seg, build_output_path(img, out_dir, args.out_prefix, args.out_suffix, base_dir))
         for img, seg in zip(imgs, segs)
         if args.overwrite
-        or not build_output_path(img, out_dir, args.out_prefix, args.out_suffix).exists()
+        or not build_output_path(img, out_dir, args.out_prefix, args.out_suffix, base_dir).exists()
     ]
     img_paths = [t[0] for t in triples]
     seg_paths = [t[1] for t in triples]

@@ -11,6 +11,9 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
                         help='Number of parallel workers (default: 1)')
     parser.add_argument('--quiet', '-q', action='store_true',
                         help='Suppress progress bar and non-error output')
+    parser.add_argument('--flat', action='store_true',
+                        help='Write outputs flat into output dir; '
+                             'by default subdirectory structure is preserved')
 
 
 def collect_niftis(path: str | Path, *, suffix: str = "", prefix: str = "") -> list[Path]:
@@ -24,14 +27,21 @@ def collect_niftis(path: str | Path, *, suffix: str = "", prefix: str = "") -> l
     )
 
 
-def build_output_path(inp: Path, out_dir: Path, prefix: str, suffix: str) -> Path:
+def build_output_path(
+    inp: Path,
+    out_dir: Path,
+    prefix: str,
+    suffix: str,
+    base_dir: Path | None = None,
+) -> Path:
     out_dir = Path(out_dir)
     stem = inp.name
     for ext in ('.nii.gz', '.nii'):
         if stem.endswith(ext):
             stem = stem[: -len(ext)]
             break
-    return out_dir / f'{prefix}{stem}{suffix}.nii.gz'
+    rel = inp.parent.relative_to(base_dir) if base_dir else Path('.')
+    return out_dir / rel / f'{prefix}{stem}{suffix}.nii.gz'
 
 
 def build_pairs(
@@ -43,10 +53,13 @@ def build_pairs(
     *,
     suffix: str = "",
     prefix: str = "",
+    keep_structure: bool = True,
 ) -> list[tuple[Path, Path]]:
+    inp = Path(inp)
+    base_dir = inp if inp.is_dir() and keep_structure else None
     inputs = collect_niftis(inp, suffix=suffix, prefix=prefix)
     out = Path(out)
-    pairs = [(i, build_output_path(i, out, out_prefix, out_suffix)) for i in inputs]
+    pairs = [(i, build_output_path(i, out, out_prefix, out_suffix, base_dir)) for i in inputs]
     if not overwrite:
         pairs = [(i, o) for i, o in pairs if not o.exists()]
     return pairs
