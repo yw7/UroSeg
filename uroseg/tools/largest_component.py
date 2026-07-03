@@ -101,19 +101,19 @@ def largest_component(
 
 
 def largest_component_file(
-    input: Path | str,
+    seg: Path | str,
     output: Path | str,
     labels: list[int] | None = None,
     dilate: int = 0,
     binarize: bool = False,
-    out_suffix: str = "_largest",
+    out_suffix: str = "",
     out_prefix: str = "",
     overwrite: bool = False,
 ) -> Path:
-    input_path, output_path = Path(input), Path(output)
+    seg_path, output_path = Path(seg), Path(output)
     if not output_path.suffix:
-        output_path = build_output_path(input_path, output_path, out_prefix, out_suffix)
-    img = Image.load(input_path)
+        output_path = build_output_path(seg_path, output_path, out_prefix, out_suffix)
+    img = Image.load(seg_path)
     img.data = largest_component(img.data, labels=labels, dilate=dilate, binarize=binarize)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     save_nifti_seg(img.data, img.affine, img.header, str(output_path))
@@ -121,17 +121,20 @@ def largest_component_file(
 
 
 def largest_component_dir(
-    input_dir: Path | str,
+    seg_dir: Path | str,
     output_dir: Path | str,
     labels: list[int] | None = None,
     dilate: int = 0,
     binarize: bool = False,
-    out_suffix: str = "_largest",
+    out_suffix: str = "",
     out_prefix: str = "",
+    seg_suffix: str = "",
+    seg_prefix: str = "",
     overwrite: bool = False,
     n_jobs: int = 1,
 ) -> None:
-    pairs = build_pairs(input_dir, output_dir, out_suffix, out_prefix, overwrite)
+    pairs = build_pairs(seg_dir, output_dir, out_suffix, out_prefix, overwrite,
+                        in_suffix=seg_suffix, in_prefix=seg_prefix)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
@@ -154,8 +157,12 @@ def main() -> None:
     parser.add_argument('--out', '-o', required=True, help='Output file or folder')
     parser.add_argument('--labels', '-l', nargs='+', type=int, default=None,
                         help='Label IDs to process (default: all non-zero)')
-    parser.add_argument('--out-suffix', default='_largest', help='Output filename suffix')
+    parser.add_argument('--out-suffix', default='', help='Output filename suffix')
     parser.add_argument('--out-prefix', default='', help='Output filename prefix')
+    parser.add_argument('--seg-suffix', default='',
+                        help='Only process segs whose stem ends with this suffix')
+    parser.add_argument('--seg-prefix', default='',
+                        help='Only process segs whose stem starts with this prefix')
     parser.add_argument('--binarize', action='store_true',
                         help='Binarize seg before finding largest component, then restore '
                              'original label values')
@@ -165,13 +172,15 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    pairs = build_pairs(args.seg, args.out, args.out_suffix, args.out_prefix, args.overwrite)
+    pairs = build_pairs(args.seg, args.out, args.out_suffix, args.out_prefix, args.overwrite,
+                        in_suffix=args.seg_suffix, in_prefix=args.seg_prefix)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
         functools.partial(
             largest_component_file,
-            labels=args.labels, dilate=args.dilate, binarize=args.binarize, overwrite=args.overwrite,
+            labels=args.labels, dilate=args.dilate, binarize=args.binarize,
+            overwrite=args.overwrite,
         ),
         in_paths, out_paths,
         max_workers=args.max_workers,

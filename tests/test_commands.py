@@ -835,6 +835,44 @@ def test_collect_niftis_single_file_ignores_filter(tmp_path):
 # ── resample dir filtering ─────────────────────────────────────────────────
 
 
+# ── map_labels dir filtering ───────────────────────────────────────────────
+
+
+def test_map_labels_dir_seg_suffix(tmp_path):
+    import nibabel as nib
+    seg_dir = tmp_path / 'segs'
+    seg_dir.mkdir()
+    out_dir = tmp_path / 'out'
+    data = np.zeros((4, 4, 4), dtype=np.uint8)
+    data[1, 1, 1] = 1
+    for name in ['case01_seg.nii.gz', 'case01_img.nii.gz']:
+        nib.save(nib.Nifti1Image(data, np.eye(4)), str(seg_dir / name))
+    from uroseg.tools.map_labels import map_labels_dir
+    map_labels_dir(seg_dir, out_dir, map={1: 99}, seg_suffix='_seg',
+                   out_suffix='', overwrite=True)
+    assert (out_dir / 'case01_seg.nii.gz').exists()
+    assert not (out_dir / 'case01_img.nii.gz').exists()
+
+
+def test_largest_component_dir_seg_suffix(tmp_path):
+    import nibabel as nib
+    seg_dir = tmp_path / 'segs'
+    seg_dir.mkdir()
+    out_dir = tmp_path / 'out'
+    data = np.zeros((4, 4, 4), dtype=np.uint8)
+    data[1, 1, 1] = 1
+    for name in ['case01_seg.nii.gz', 'case01_img.nii.gz']:
+        nib.save(nib.Nifti1Image(data, np.eye(4)), str(seg_dir / name))
+    from uroseg.tools.largest_component import largest_component_dir
+    largest_component_dir(seg_dir, out_dir, seg_suffix='_seg',
+                          out_suffix='', overwrite=True)
+    assert (out_dir / 'case01_seg.nii.gz').exists()
+    assert not (out_dir / 'case01_img.nii.gz').exists()
+
+
+# ── resample dir filtering ─────────────────────────────────────────────────
+
+
 def test_resample_dir_img_suffix(tmp_path):
     import nibabel as nib
     in_dir = tmp_path / 'in'

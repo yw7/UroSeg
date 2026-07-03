@@ -152,3 +152,25 @@ def test_volume_public_api():
     for name in ['volume', 'volume_file', 'volume_dir']:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
         assert callable(getattr(uroseg, name))
+
+
+def test_volume_dir_seg_suffix_filter(tmp_path):
+    from uroseg.tools.volume import volume_dir
+    seg_dir = tmp_path / 'segs'
+    seg_dir.mkdir()
+    data_with_label = np.zeros((4, 4, 4), dtype=np.uint8)
+    data_with_label[0, 0, 0] = 1
+    data_empty = np.zeros((4, 4, 4), dtype=np.uint8)
+    _make_seg(seg_dir, data_with_label, zooms=(1.0, 1.0, 1.0), name='case01_seg.nii.gz')
+    _make_seg(seg_dir, data_empty, zooms=(1.0, 1.0, 1.0), name='case01_img.nii.gz')
+
+    out_csv = tmp_path / 'volumes.csv'
+    volume_dir(seg_dir, out_csv, {'bladder': 1},
+               seg_suffix='_seg', overwrite=True, quiet=True)
+
+    import csv
+    assert out_csv.exists()
+    with out_csv.open() as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 1
+    assert 'case01_seg' in rows[0]['filename']

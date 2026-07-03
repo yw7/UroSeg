@@ -36,13 +36,15 @@ def volume_file(seg: Path | str, labels: dict) -> dict[str, float]:
 
 
 def volume_dir(
-    input_dir: Path | str,
+    seg_dir: Path | str,
     output_csv: Path | str,
     labels: dict,
+    seg_suffix: str = "",
+    seg_prefix: str = "",
     overwrite: bool = False,
     quiet: bool = False,
 ) -> None:
-    """Compute volumes for all NIfTIs in input_dir and save a CSV.
+    """Compute volumes for all NIfTIs in seg_dir and save a CSV.
 
     CSV rows are files; columns are label names with volumes in mm³.
     """
@@ -50,7 +52,7 @@ def volume_dir(
     if output_csv.exists() and not overwrite:
         return
 
-    inputs = collect_niftis(Path(input_dir))
+    inputs = collect_niftis(Path(seg_dir), in_suffix=seg_suffix, in_prefix=seg_prefix)
     rows: list[dict] = []
     for inp in tqdm(inputs, desc='uroseg volume', disable=quiet):
         vols = volume_file(inp, labels)
@@ -83,6 +85,10 @@ def main() -> None:
                               help='Model name to use its label definitions (e.g. prostate)')
     label_group.add_argument('--labels', '-l',
                               help='Labels as JSON string, e.g. \'{"bladder": 1}\'')
+    parser.add_argument('--seg-suffix', default='',
+                        help='Only process segs whose stem ends with this suffix')
+    parser.add_argument('--seg-prefix', default='',
+                        help='Only process segs whose stem starts with this prefix')
     add_common_args(parser)
     args = parser.parse_args()
 
@@ -99,7 +105,9 @@ def main() -> None:
             import sys
             print("--out is required when --seg is a directory", file=sys.stderr)
             sys.exit(1)
-        volume_dir(seg_path, args.out, labels, overwrite=args.overwrite, quiet=args.quiet)
+        volume_dir(seg_path, args.out, labels,
+                   seg_suffix=args.seg_suffix, seg_prefix=args.seg_prefix,
+                   overwrite=args.overwrite, quiet=args.quiet)
     else:
         vols = volume_file(seg_path, labels)
         if args.out:

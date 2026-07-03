@@ -38,30 +38,30 @@ def _resolve_companion(companion_path: str | None, input_path: Path) -> Path | N
 
 
 def map_labels_file(
-    input: Path | str,
+    seg: Path | str,
     output: Path | str,
     map: dict,
     keep_unmapped: bool = False,
     update_seg: Path | str | None = None,
     update_from_seg: Path | str | None = None,
-    out_suffix: str = "_mapped",
+    out_suffix: str = "",
     out_prefix: str = "",
     overwrite: bool = False,
 ) -> Path:
-    input_path, output_path = Path(input), Path(output)
+    seg_path, output_path = Path(seg), Path(output)
     if not output_path.suffix:
-        output_path = build_output_path(input_path, output_path, out_prefix, out_suffix)
+        output_path = build_output_path(seg_path, output_path, out_prefix, out_suffix)
     int_map = {int(k): int(v) for k, v in map.items()}
-    img = Image.load(input_path)
+    img = Image.load(seg_path)
     out_data = map_labels(img.data, int_map, keep_unmapped=keep_unmapped)
 
-    companion = _resolve_companion(str(update_seg) if update_seg else None, input_path)
+    companion = _resolve_companion(str(update_seg) if update_seg else None, seg_path)
     if companion is not None:
         seg_img = Image.load(companion)
         mask = out_data == 0
         out_data[mask] = seg_img.data[mask]
 
-    companion_from = _resolve_companion(str(update_from_seg) if update_from_seg else None, input_path)
+    companion_from = _resolve_companion(str(update_from_seg) if update_from_seg else None, seg_path)
     if companion_from is not None:
         from_img = Image.load(companion_from)
         mask = from_img.data != 0
@@ -73,19 +73,22 @@ def map_labels_file(
 
 
 def map_labels_dir(
-    input_dir: Path | str,
+    seg_dir: Path | str,
     output_dir: Path | str,
     map: dict,
     keep_unmapped: bool = False,
     update_seg: Path | str | None = None,
     update_from_seg: Path | str | None = None,
-    out_suffix: str = "_mapped",
+    out_suffix: str = "",
     out_prefix: str = "",
+    seg_suffix: str = "",
+    seg_prefix: str = "",
     overwrite: bool = False,
     n_jobs: int = 1,
 ) -> None:
     int_map = {int(k): int(v) for k, v in map.items()}
-    pairs = build_pairs(input_dir, output_dir, out_suffix, out_prefix, overwrite)
+    pairs = build_pairs(seg_dir, output_dir, out_suffix, out_prefix, overwrite,
+                        in_suffix=seg_suffix, in_prefix=seg_prefix)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
@@ -113,8 +116,12 @@ def main() -> None:
         help='Label mapping: path to .json file OR space-separated key:value pairs '
              '(e.g. --map 1:2 3:0)',
     )
-    parser.add_argument('--out-suffix', default='_mapped', help='Output filename suffix')
+    parser.add_argument('--out-suffix', default='', help='Output filename suffix')
     parser.add_argument('--out-prefix', default='', help='Output filename prefix')
+    parser.add_argument('--seg-suffix', default='',
+                        help='Only process segs whose stem ends with this suffix')
+    parser.add_argument('--seg-prefix', default='',
+                        help='Only process segs whose stem starts with this prefix')
     parser.add_argument(
         '--keep-unmapped', action='store_true',
         help='Keep labels not present in the map unchanged (default: zero them out)',
@@ -144,7 +151,8 @@ def main() -> None:
             for pair in map_list
         }
 
-    pairs = build_pairs(args.seg, args.out, args.out_suffix, args.out_prefix, args.overwrite)
+    pairs = build_pairs(args.seg, args.out, args.out_suffix, args.out_prefix, args.overwrite,
+                        in_suffix=args.seg_suffix, in_prefix=args.seg_prefix)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
