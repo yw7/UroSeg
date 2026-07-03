@@ -222,3 +222,6 @@ __marimo__/
 
 # Internal planning/spec docs
 docs/superpowers/
+
+# Claude Code local settings/worktrees
+.claude/
