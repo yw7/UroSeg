@@ -157,7 +157,7 @@ def main() -> None:
     )
     parser.add_argument('--seg', '-s', required=True, help='Input seg file or folder')
     parser.add_argument('--img', '-i', required=True, help='Reference image file or folder')
-    parser.add_argument('--out-seg', required=True, help='Output seg folder')
+    parser.add_argument('--out', '-o', required=True, help='Output seg folder')
     parser.add_argument('--out-suffix', default='', help='Output seg filename suffix')
     parser.add_argument('--out-prefix', default='', help='Output seg filename prefix')
     parser.add_argument('--seg-suffix', default='',
@@ -186,7 +186,7 @@ def main() -> None:
         sys.exit(1)
 
     base_dir = Path(args.seg) if not args.flat and Path(args.seg).is_dir() else None
-    out_dir = Path(args.out_seg)
+    out_dir = Path(args.out)
     pairs = [
         (s, i, build_output_path(s, out_dir, args.out_prefix, args.out_suffix, base_dir))
         for s, i in zip(segs, imgs)
