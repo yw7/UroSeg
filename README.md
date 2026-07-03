@@ -69,9 +69,12 @@ uroseg volume --seg seg.nii.gz  --model prostate
 uroseg volume --seg segs/       --model prostate  --out volumes.csv
 
 # Generate JPG slice preview with optional seg overlay
-uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient sag
-uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --sliceloc-seg   # center slice on seg bounding box
-uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --contour        # draw label outlines instead of filled regions
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient sag --sliceloc 0.5
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient ax     # axial slice
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient cor    # coronal slice
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --sliceloc 0.3  # 30% along the axis
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --sliceloc-seg  # center slice on seg bounding box
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --contour       # draw label outlines instead of filled regions
 
 # Crop image to segmentation bounding box
 uroseg crop --img scan.nii.gz --seg seg.nii.gz --out cropped/
@@ -122,8 +125,8 @@ vols = uroseg.volume('seg.nii.gz', {'prostate': [1, 2, 3], 'prostate_tz': 2})
 uroseg.resample('scan.nii.gz', 'out/', mm=1.0)
 uroseg.crop('scan.nii.gz', 'seg.nii.gz', 'out/')
 uroseg.reorient('scan.nii.gz', 'out/')
-uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', orient='sag')
-uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', sliceloc_seg=True, contour=True)
+uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', orient='sag', sliceloc=0.5)
+uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', orient='ax', sliceloc=0.3, sliceloc_seg=True, contour=True)
 ```
 
 ---
