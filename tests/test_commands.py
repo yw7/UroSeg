@@ -830,3 +830,34 @@ def test_collect_niftis_single_file_ignores_filter(tmp_path):
     f = tmp_path / 'scan.nii.gz'
     f.touch()
     assert collect_niftis(f, in_suffix='_T1w') == [f]
+
+
+# ── resample dir filtering ─────────────────────────────────────────────────
+
+
+def test_resample_dir_img_suffix(tmp_path):
+    import nibabel as nib
+    in_dir = tmp_path / 'in'
+    in_dir.mkdir()
+    out_dir = tmp_path / 'out'
+    data = np.zeros((4, 4, 4), dtype=np.float32)
+    for name in ['sub01_T1w.nii.gz', 'sub01_T2w.nii.gz']:
+        nib.save(nib.Nifti1Image(data, np.eye(4)), str(in_dir / name))
+    from uroseg.tools.resample import resample_dir
+    resample_dir(in_dir, out_dir, mm=2.0, img_suffix='_T1w', out_suffix='_rs', overwrite=True)
+    assert (out_dir / 'sub01_T1w_rs.nii.gz').exists()
+    assert not (out_dir / 'sub01_T2w_rs.nii.gz').exists()
+
+
+def test_resample_dir_img_prefix(tmp_path):
+    import nibabel as nib
+    in_dir = tmp_path / 'in'
+    in_dir.mkdir()
+    out_dir = tmp_path / 'out'
+    data = np.zeros((4, 4, 4), dtype=np.float32)
+    for name in ['sub-01.nii.gz', 'pat-01.nii.gz']:
+        nib.save(nib.Nifti1Image(data, np.eye(4)), str(in_dir / name))
+    from uroseg.tools.resample import resample_dir
+    resample_dir(in_dir, out_dir, mm=2.0, img_prefix='sub-', out_suffix='', overwrite=True)
+    assert (out_dir / 'sub-01.nii.gz').exists()
+    assert not (out_dir / 'pat-01.nii.gz').exists()

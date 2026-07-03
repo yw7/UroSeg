@@ -17,32 +17,35 @@ def resample(img: Image, mm: float | list[float] = 1.0) -> Image:
 
 
 def resample_file(
-    input: Path | str,
+    img: Path | str,
     output: Path | str,
     mm: float | list[float] = 1.0,
-    out_suffix: str = "_resampled",
+    out_suffix: str = "",
     out_prefix: str = "",
     overwrite: bool = False,
 ) -> Path:
-    input_path, output_path = Path(input), Path(output)
+    img_path, output_path = Path(img), Path(output)
     if not output_path.suffix:
-        output_path = build_output_path(input_path, output_path, out_prefix, out_suffix)
-    img = resample(Image.load(input_path), mm=mm)
+        output_path = build_output_path(img_path, output_path, out_prefix, out_suffix)
+    result = resample(Image.load(img_path), mm=mm)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    save_nifti_image(img.data, img.affine, img.header, str(output_path))
+    save_nifti_image(result.data, result.affine, result.header, str(output_path))
     return output_path
 
 
 def resample_dir(
-    input_dir: Path | str,
+    img_dir: Path | str,
     output_dir: Path | str,
     mm: float | list[float] = 1.0,
-    out_suffix: str = "_resampled",
+    out_suffix: str = "",
     out_prefix: str = "",
+    img_suffix: str = "",
+    img_prefix: str = "",
     overwrite: bool = False,
     n_jobs: int = 1,
 ) -> None:
-    pairs = build_pairs(input_dir, output_dir, out_suffix, out_prefix, overwrite)
+    pairs = build_pairs(img_dir, output_dir, out_suffix, out_prefix, overwrite,
+                        in_suffix=img_suffix, in_prefix=img_prefix)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
@@ -64,12 +67,17 @@ def main() -> None:
                              'or three values for X Y Z.')
     parser.add_argument('--spacing', nargs='+', type=float, dest='mm',
                         help=argparse.SUPPRESS)  # backwards compat alias
-    parser.add_argument('--out-suffix', default='_resampled', help='Output filename suffix')
+    parser.add_argument('--out-suffix', default='', help='Output filename suffix')
     parser.add_argument('--out-prefix', default='', help='Output filename prefix')
+    parser.add_argument('--img-suffix', default='',
+                        help='Only process images whose stem ends with this suffix')
+    parser.add_argument('--img-prefix', default='',
+                        help='Only process images whose stem starts with this prefix')
     add_common_args(parser)
     args = parser.parse_args()
 
-    pairs = build_pairs(args.img, args.out, args.out_suffix, args.out_prefix, args.overwrite)
+    pairs = build_pairs(args.img, args.out, args.out_suffix, args.out_prefix, args.overwrite,
+                        in_suffix=args.img_suffix, in_prefix=args.img_prefix)
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
