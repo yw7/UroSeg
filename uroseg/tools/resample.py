@@ -6,7 +6,7 @@ from pathlib import Path
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image, save_nifti_image
-from uroseg.utils.utils import add_common_args, build_pairs, build_output_path
+from uroseg.utils.utils import add_common_args, add_flat_arg, build_pairs, build_output_path
 
 
 def resample(img: Image, mm: float | list[float] = 1.0) -> Image:
@@ -75,6 +75,7 @@ def main() -> None:
     parser.add_argument('--img-prefix', default='',
                         help='Only process images whose stem starts with this prefix')
     add_common_args(parser)
+    add_flat_arg(parser)
     args = parser.parse_args()
 
     pairs = build_pairs(args.img, args.out, args.out_suffix, args.out_prefix, args.overwrite,

@@ -11,6 +11,9 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
                         help='Number of parallel workers (default: 1)')
     parser.add_argument('--quiet', '-q', action='store_true',
                         help='Suppress progress bar and non-error output')
+
+
+def add_flat_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('--flat', action='store_true',
                         help='Write outputs flat into output dir; '
                              'by default subdirectory structure is preserved')

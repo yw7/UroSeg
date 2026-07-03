@@ -7,7 +7,7 @@ from pathlib import Path
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image, save_nifti_image
-from uroseg.utils.utils import add_common_args, collect_niftis, build_output_path
+from uroseg.utils.utils import add_common_args, add_flat_arg, collect_niftis, build_output_path
 
 
 def crop(img: Image, seg: Image, margin: int = 0) -> Image:
@@ -92,6 +92,7 @@ def main() -> None:
     parser.add_argument('--margin', '-m', type=int, default=0, metavar='N',
                         help='Voxels of margin to add around bounding box (default: 0)')
     add_common_args(parser)
+    add_flat_arg(parser)
     args = parser.parse_args()
 
     imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)

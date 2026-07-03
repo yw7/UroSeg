@@ -12,7 +12,7 @@ import scipy.ndimage as ndi
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image, save_nifti_image, save_nifti_seg
-from uroseg.utils.utils import add_common_args, collect_niftis, build_output_path
+from uroseg.utils.utils import add_common_args, add_flat_arg, collect_niftis, build_output_path
 
 
 def _resample_label_mode(seg_nib: nib.Nifti1Image, ref_nib: nib.Nifti1Image) -> np.ndarray:
@@ -173,6 +173,7 @@ def main() -> None:
                         help='Interpolation method: nearest (default), linear, or label '
                              '(for single-voxel landmarks — dilate→resample→place at CoM)')
     add_common_args(parser)
+    add_flat_arg(parser)
     args = parser.parse_args()
 
     segs = collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)
