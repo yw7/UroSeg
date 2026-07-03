@@ -37,16 +37,16 @@ def build_output_path(inp: Path, out_dir: Path, prefix: str, suffix: str) -> Pat
 def build_pairs(
     inp: str | Path,
     out: str | Path,
-    suffix: str,
-    prefix: str,
+    out_suffix: str,
+    out_prefix: str,
     overwrite: bool,
     *,
-    in_suffix: str = "",
-    in_prefix: str = "",
+    suffix: str = "",
+    prefix: str = "",
 ) -> list[tuple[Path, Path]]:
-    inputs = collect_niftis(inp, suffix=in_suffix, prefix=in_prefix)
+    inputs = collect_niftis(inp, suffix=suffix, prefix=prefix)
     out = Path(out)
-    pairs = [(i, build_output_path(i, out, prefix, suffix)) for i in inputs]
+    pairs = [(i, build_output_path(i, out, out_prefix, out_suffix)) for i in inputs]
     if not overwrite:
         pairs = [(i, o) for i, o in pairs if not o.exists()]
     return pairs
