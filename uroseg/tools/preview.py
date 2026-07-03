@@ -236,15 +236,13 @@ def preview_file(
     if seg:
         nib_seg = nib.as_closest_canonical(nib.load(seg))
         seg_raw = np.asanyarray(nib_seg.dataobj).squeeze().round().astype(np.uint8)
-        if seg_raw.shape == img_3d.shape:  # assumes same voxel size (true for nnU-Net outputs)
+        if (seg_raw.shape == img_3d.shape and
+                np.allclose(nib_seg.affine, nib_img.affine)):
             seg_3d = seg_raw
         else:
-            # Different space: fall back to full 3D resample
-            nib_img_1mm = nibp.resample_to_output(nib_img, (1, 1, 1))
-            nib_seg_rs = nibp.resample_from_to(nib.load(seg), nib_img_1mm, order=0, cval=0)
-            img_3d = np.asanyarray(nib_img_1mm.dataobj).squeeze()
+            # Different space: resample seg into canonical image space directly
+            nib_seg_rs = nibp.resample_from_to(nib_seg, nib_img, order=0, cval=0)
             seg_3d = np.asanyarray(nib_seg_rs.dataobj).squeeze().round().astype(np.uint8)
-            zooms = np.ones(3)
 
     idx = _compute_idx(img_3d.shape[axis], sliceloc)
     if sliceloc_seg and seg_3d is not None:

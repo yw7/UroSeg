@@ -589,6 +589,52 @@ def test_preview_cli_sliceloc_seg(img_file, seg_file, tmp_path):
     assert (out / 'img_sag_0.5.jpg').exists()
 
 
+def test_preview_file_different_origin_seg_resampled(tmp_path):
+    """Seg with same shape but different origin is resampled, not used raw.
+
+    Setup:
+      img: 20×20×20 at 1mm, all zeros, affine=eye(4)
+      seg: 20×20×20 at 1mm but origin shifted +10mm on x, label=1 in all
+           sagittal slices at [*, 5:15, 5:15]
+
+    Correct behaviour (new code):
+      After resampling seg to img space, label is only at img x-voxels 10:20.
+      Sagittal slice at sliceloc=0.25 → idx=5, which is *outside* [10:20]
+      → no colored pixels in the preview.
+
+    Wrong behaviour (old code):
+      Uses seg_raw directly (shapes match). Raw seg has label at idx=5.
+      → colored pixels are visible at the wrong location.
+    """
+    import nibabel as nib
+    from PIL import Image as PILImage
+    from uroseg.tools.preview import preview_file
+
+    img_data = np.zeros((20, 20, 20), dtype=np.int16)
+    img_path = tmp_path / "img.nii.gz"
+    nib.save(nib.Nifti1Image(img_data, np.eye(4)), img_path)
+
+    seg_data = np.zeros((20, 20, 20), dtype=np.uint8)
+    seg_data[:, 5:15, 5:15] = 1           # label=1 in every sagittal slice
+    seg_affine = np.eye(4)
+    seg_affine[0, 3] = 10.0               # origin shifted +10mm on x
+    seg_path = tmp_path / "seg.nii.gz"
+    nib.save(nib.Nifti1Image(seg_data, seg_affine), seg_path)
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    result = preview_file(img_path, out_dir, seg=seg_path, sliceloc=0.25, overwrite=True)
+    assert result.exists()
+
+    rgb = np.array(PILImage.open(result))
+    # All pixels should be gray (R==G==B) — no seg coloring at this slice
+    is_colored = (rgb[:, :, 0] != rgb[:, :, 1]) | (rgb[:, :, 1] != rgb[:, :, 2])
+    assert not is_colored.any(), (
+        "Expected no colored pixels at sliceloc=0.25: after correct resampling, "
+        "seg label is only at img x-voxels 10:20 (not at idx=5)"
+    )
+
+
 def test_parse_label_text_pairs():
     """_parse_label_text parses label:text pairs."""
     from uroseg.tools.preview import _parse_label_text
