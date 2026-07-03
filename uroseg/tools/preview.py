@@ -8,6 +8,7 @@ from pathlib import Path
 import nibabel as nib
 import nibabel.processing as nibp
 import numpy as np
+import scipy.ndimage as ndi
 from PIL import Image as PILImage, ImageDraw, ImageFont
 from tqdm.contrib.concurrent import process_map
 
@@ -28,6 +29,16 @@ def _label_color(label: int) -> tuple[int, int, int]:
     return tuple(int(x) for x in rs.randint(0, 255, 3))
 
 
+def _compute_idx(size: int, sliceloc: float) -> int:
+    return max(0, min(int(sliceloc * size), size - 1))
+
+
+def _zoom_slice(slice_2d: np.ndarray, zooms: np.ndarray, axis: int, order: int) -> np.ndarray:
+    plane_axes = [i for i in range(3) if i != axis]
+    factors = (float(zooms[plane_axes[0]]), float(zooms[plane_axes[1]]))
+    return ndi.zoom(slice_2d.astype(float), factors, order=order)
+
+
 def preview(
     img_data: np.ndarray,
     seg_data: np.ndarray | None = None,
@@ -41,17 +52,17 @@ def preview(
     Parameters
     ----------
     img_data:
-        3-D image array.
+        2-D or 3-D image array. If 3-D, a slice is extracted using *orient*
+        and *sliceloc*. If 2-D, it is used directly (caller pre-sliced).
     seg_data:
-        Optional 3-D segmentation array with the same shape as *img_data*.
+        Optional array with the same shape as *img_data*.
     orient:
-        Slice orientation: ``'sag'`` (sagittal, axis 0), ``'cor'`` (coronal,
-        axis 1), or ``'ax'`` (axial, axis 2).
+        Slice orientation (ignored when *img_data* is 2-D): ``'sag'``
+        (axis 0), ``'cor'`` (axis 1), ``'ax'`` (axis 2).
     sliceloc:
-        Fractional position along the chosen axis, in [0.0, 1.0].
+        Fractional position in [0.0, 1.0] (ignored when *img_data* is 2-D).
     label_text_right:
-        ``{label_int: text}`` mapping for labels whose text is drawn on the
-        right side of the slice.
+        ``{label_int: text}`` mapping drawn on the right side.
     label_text_left:
         Same but drawn on the left side.
 
@@ -60,13 +71,18 @@ def preview(
     np.ndarray
         HxWx3 ``uint8`` RGB array.
     """
-    axis_map = {'sag': 0, 'cor': 1, 'ax': 2}
-    axis = axis_map[orient]
-    idx = int(sliceloc * img_data.shape[axis])
-    idx = max(0, min(idx, img_data.shape[axis] - 1))
+    if img_data.ndim == 3:
+        axis_map = {'sag': 0, 'cor': 1, 'ax': 2}
+        axis = axis_map[orient]
+        idx = int(sliceloc * img_data.shape[axis])
+        idx = max(0, min(idx, img_data.shape[axis] - 1))
+        slice_img = np.take(img_data, idx, axis=axis).astype(float)
+        raw_seg = np.take(seg_data, idx, axis=axis) if seg_data is not None else None
+    else:
+        # 2D input: caller pre-sliced; orient/sliceloc are ignored
+        slice_img = img_data.astype(float)
+        raw_seg = seg_data
 
-    # Extract 2-D slice, flip+rotate for standard anatomical orientation
-    slice_img = np.take(img_data, idx, axis=axis).astype(float)
     slice_img = np.rot90(np.flipud(slice_img), k=1)
 
     mn, mx = slice_img.min(), slice_img.max()
@@ -79,9 +95,8 @@ def preview(
 
     seg_slice = None
     colors: dict[int, tuple[int, int, int]] = {}
-    if seg_data is not None:
-        seg_slice = np.take(seg_data, idx, axis=axis)
-        seg_slice = np.rot90(np.flipud(seg_slice), k=1)
+    if raw_seg is not None:
+        seg_slice = np.rot90(np.flipud(raw_seg), k=1)
         for label_id in np.unique(seg_slice):
             if label_id == 0:
                 continue
@@ -199,19 +214,38 @@ def preview_file(
     if not overwrite and output_path.exists():
         return output_path
 
-    # Canonicalize and resample to 1 mm isotropic
     nib_img = nib.as_closest_canonical(nib.load(img_path))
-    nib_img = nibp.resample_to_output(nib_img, (1, 1, 1))
-    img_data = np.asanyarray(nib_img.dataobj).squeeze().astype(np.float64)
+    zooms = np.array(nib_img.header.get_zooms()[:3])
+    img_3d = np.asanyarray(nib_img.dataobj).squeeze()
 
-    seg_data = None
+    axis = {'sag': 0, 'cor': 1, 'ax': 2}[orient]
+
+    # Load seg; use 2D path when it shares the image space, 3D fallback otherwise
+    seg_3d = None
     if seg:
-        nib_seg = nibp.resample_from_to(nib.load(seg), nib_img, order=0, cval=0)
-        seg_data = np.asanyarray(nib_seg.dataobj).squeeze().round().astype(np.uint8)
+        nib_seg = nib.as_closest_canonical(nib.load(seg))
+        seg_raw = np.asanyarray(nib_seg.dataobj).squeeze().round().astype(np.uint8)
+        if seg_raw.shape == img_3d.shape:
+            seg_3d = seg_raw
+        else:
+            # Different space: fall back to full 3D resample
+            nib_img_1mm = nibp.resample_to_output(nib_img, (1, 1, 1))
+            nib_seg_rs = nibp.resample_from_to(nib.load(seg), nib_img_1mm, order=0, cval=0)
+            img_3d = np.asanyarray(nib_img_1mm.dataobj).squeeze()
+            seg_3d = np.asanyarray(nib_seg_rs.dataobj).squeeze().round().astype(np.uint8)
+            zooms = np.ones(3)
+
+    idx = _compute_idx(img_3d.shape[axis], sliceloc)
+
+    img_slice = _zoom_slice(np.take(img_3d, idx, axis=axis), zooms, axis, order=3)
+    seg_slice = (
+        _zoom_slice(np.take(seg_3d, idx, axis=axis), zooms, axis, order=0)
+        .round().astype(np.uint8)
+        if seg_3d is not None else None
+    )
 
     rgb = preview(
-        img_data, seg_data,
-        orient=orient, sliceloc=sliceloc,
+        img_slice, seg_slice,
         label_text_right=label_text_right,
         label_text_left=label_text_left,
     )

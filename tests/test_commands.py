@@ -523,6 +523,19 @@ def test_make_preview_sliceloc_25(img_file):
     assert result.dtype == np.uint8
 
 
+def test_preview_accepts_2d_input(img_file):
+    """preview() accepts a pre-sliced 2D array and skips the np.take step."""
+    from uroseg.tools.preview import preview
+    from uroseg.utils.image import Image
+    img = Image.load(img_file)
+    # pass a single sagittal slice — shape (20, 20)
+    slice_2d = img.data[:, :, img.data.shape[2] // 2].astype(float)
+    result = preview(slice_2d)
+    assert result.ndim == 3
+    assert result.shape[2] == 3
+    assert result.dtype == np.uint8
+
+
 def test_parse_label_text_pairs():
     """_parse_label_text parses label:text pairs."""
     from uroseg.tools.preview import _parse_label_text
