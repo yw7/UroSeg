@@ -635,6 +635,58 @@ def test_preview_file_different_origin_seg_resampled(tmp_path):
     )
 
 
+def test_preview_contour_fewer_pixels_than_filled(img_file, seg_file):
+    """contour=True colors only border pixels — fewer than filled mode."""
+    from uroseg.tools.preview import preview
+    from uroseg.utils.image import Image
+
+    img = Image.load(img_file)
+    seg = Image.load(seg_file)
+
+    filled = preview(img.data, seg.data, contour=False)
+    contour = preview(img.data, seg.data, contour=True)
+
+    assert filled.shape == contour.shape
+    assert filled.dtype == contour.dtype == np.uint8
+
+    # A colored pixel is one where R≠G or G≠B (not pure gray)
+    def colored_count(rgb):
+        return int(((rgb[:, :, 0] != rgb[:, :, 1]) |
+                    (rgb[:, :, 1] != rgb[:, :, 2])).sum())
+
+    assert colored_count(contour) < colored_count(filled), (
+        "contour mode must color fewer pixels than filled mode"
+    )
+
+
+def test_preview_contour_no_seg_unchanged(img_file):
+    """contour=True with no seg produces the same grayscale output as contour=False."""
+    from uroseg.tools.preview import preview
+    from uroseg.utils.image import Image
+
+    img = Image.load(img_file)
+    normal = preview(img.data, contour=False)
+    with_contour = preview(img.data, contour=True)
+    assert np.array_equal(normal, with_contour)
+
+
+def test_preview_contour_cli(img_file, seg_file, tmp_path):
+    """--contour flag is accepted and produces a valid JPG."""
+    import subprocess, sys
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [sys.executable, '-m', 'uroseg.cli', 'preview',
+         '--img', str(img_file), '--seg', str(seg_file),
+         '--out', str(out), '--contour'],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    outputs = list(out.glob('*.jpg'))
+    assert len(outputs) == 1
+
+
 def test_parse_label_text_pairs():
     """_parse_label_text parses label:text pairs."""
     from uroseg.tools.preview import _parse_label_text

@@ -47,6 +47,7 @@ def preview(
     label_text_right: dict[int, str] | None = None,
     label_text_left: dict[int, str] | None = None,
     sliceloc_seg: bool = False,
+    contour: bool = False,
 ) -> np.ndarray:
     """Generate a single-slice RGB preview image.
 
@@ -66,6 +67,11 @@ def preview(
         ``{label_int: text}`` mapping drawn on the right side.
     label_text_left:
         Same but drawn on the left side.
+    sliceloc_seg:
+        When ``True``, compute sliceloc relative to the seg bounding box instead of the full volume.
+    contour:
+        When ``True``, draw only the 1-pixel border of each label instead of
+        the filled region.
 
     Returns
     -------
@@ -113,6 +119,8 @@ def preview(
             lbl = int(label_id)
             colors[lbl] = _label_color(lbl)
             mask = seg_slice == label_id
+            if contour:
+                mask = mask & ~ndi.binary_erosion(mask, border_value=1)
             for c, val in enumerate(colors[lbl]):
                 rgb[..., c][mask] = val
 
@@ -217,6 +225,7 @@ def preview_file(
     out_prefix: str = "",
     overwrite: bool = False,
     sliceloc_seg: bool = False,
+    contour: bool = False,
 ) -> Path:
     img_path = Path(img)
     output_path = Path(output)
@@ -264,6 +273,7 @@ def preview_file(
         img_slice, seg_slice,
         label_text_right=label_text_right,
         label_text_left=label_text_left,
+        contour=contour,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     PILImage.fromarray(rgb).save(str(output_path), quality=95)
@@ -287,6 +297,7 @@ def preview_dir(
     overwrite: bool = False,
     keep_structure: bool = True,
     sliceloc_seg: bool = False,
+    contour: bool = False,
     n_jobs: int = 1,
 ) -> None:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
@@ -307,7 +318,7 @@ def preview_dir(
             preview_file,
             orient=orient, sliceloc=sliceloc,
             label_text_right=label_text_right, label_text_left=label_text_left,
-            overwrite=overwrite, sliceloc_seg=sliceloc_seg,
+            overwrite=overwrite, sliceloc_seg=sliceloc_seg, contour=contour,
         ),
         img_paths, out_paths, seg_paths,
         max_workers=n_jobs,
@@ -350,6 +361,10 @@ def main() -> None:
         help='Compute sliceloc relative to the seg bounding box (non-zero voxels) '
              'along the chosen axis, instead of the full volume extent '
              '(ignored when no seg is provided)',
+    )
+    parser.add_argument(
+        '--contour', action='store_true',
+        help='Draw label outlines (1-pixel border) instead of filled regions',
     )
     parser.add_argument(
         '--label-text-right', '-ltr',
@@ -409,6 +424,7 @@ def main() -> None:
             orient=args.orient, sliceloc=args.sliceloc,
             label_text_right=ltr or None, label_text_left=ltl or None,
             overwrite=args.overwrite, sliceloc_seg=args.sliceloc_seg,
+            contour=args.contour,
         ),
         img_paths, out_paths, seg_paths,
         max_workers=args.max_workers,
