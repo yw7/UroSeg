@@ -70,6 +70,8 @@ uroseg volume --seg segs/       --model prostate  --out volumes.csv
 
 # Generate JPG slice preview with optional seg overlay
 uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient sag
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --sliceloc-seg   # center slice on seg bounding box
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --contour        # draw label outlines instead of filled regions
 
 # Crop image to segmentation bounding box
 uroseg crop --img scan.nii.gz --seg seg.nii.gz --out cropped/
@@ -121,6 +123,7 @@ uroseg.resample('scan.nii.gz', 'out/', mm=1.0)
 uroseg.crop('scan.nii.gz', 'seg.nii.gz', 'out/')
 uroseg.reorient('scan.nii.gz', 'out/')
 uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', orient='sag')
+uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', sliceloc_seg=True, contour=True)
 ```
 
 ---
