@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import datetime
 import json
 import os
 import subprocess
@@ -121,7 +122,8 @@ def main() -> None:
     print(f"Starting training (dataset {dataset_id}, fold {args.fold})...")
     subprocess.run(train_cmd, check=True)
 
-    zip_name = f"{nnunet_task}__{trainer_tag}__fold_{args.fold}.zip"
+    date_tag = datetime.date.today().strftime("%Y%m%d")
+    zip_name = f"{nnunet_task}__{trainer_tag}__fold_{args.fold}_{date_tag}.zip"
     zip_path = exports_dir / zip_name
     (results_dir / nnunet_task / "ensembles").mkdir(parents=True, exist_ok=True)
     print(f"Exporting model to {zip_path}...")
