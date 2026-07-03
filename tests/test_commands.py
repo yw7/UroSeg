@@ -786,3 +786,47 @@ def test_map_labels_dir_public_api(tmp_path):
         nib.save(nib.Nifti1Image(data, np.eye(4)), in_dir / f'seg{i}.nii.gz')
     map_labels_dir(in_dir, out_dir, map={1: 99}, out_suffix='_mapped', n_jobs=1)
     assert len(list(out_dir.glob('*.nii.gz'))) == 2
+
+
+# ── collect_niftis filtering ────────────────────────────────────────────────
+
+
+def test_collect_niftis_suffix_filter(tmp_path):
+    from uroseg.utils.utils import collect_niftis
+    for name in ['sub-01_T1w.nii.gz', 'sub-02_T1w.nii.gz', 'sub-01_T2w.nii.gz']:
+        (tmp_path / name).touch()
+    result = collect_niftis(tmp_path, in_suffix='_T1w')
+    assert len(result) == 2
+    assert all(p.name.endswith('_T1w.nii.gz') for p in result)
+
+
+def test_collect_niftis_prefix_filter(tmp_path):
+    from uroseg.utils.utils import collect_niftis
+    for name in ['sub-01.nii.gz', 'pat-01.nii.gz', 'sub-02.nii.gz']:
+        (tmp_path / name).touch()
+    result = collect_niftis(tmp_path, in_prefix='sub-')
+    assert len(result) == 2
+    assert all(p.name.startswith('sub-') for p in result)
+
+
+def test_collect_niftis_both_filters(tmp_path):
+    from uroseg.utils.utils import collect_niftis
+    for name in ['sub-01_T1w.nii.gz', 'sub-01_T2w.nii.gz', 'pat-01_T1w.nii.gz']:
+        (tmp_path / name).touch()
+    result = collect_niftis(tmp_path, in_suffix='_T1w', in_prefix='sub-')
+    assert len(result) == 1
+    assert result[0].name == 'sub-01_T1w.nii.gz'
+
+
+def test_collect_niftis_no_filter_returns_all(tmp_path):
+    from uroseg.utils.utils import collect_niftis
+    for name in ['a.nii.gz', 'b.nii.gz']:
+        (tmp_path / name).touch()
+    assert len(collect_niftis(tmp_path)) == 2
+
+
+def test_collect_niftis_single_file_ignores_filter(tmp_path):
+    from uroseg.utils.utils import collect_niftis
+    f = tmp_path / 'scan.nii.gz'
+    f.touch()
+    assert collect_niftis(f, in_suffix='_T1w') == [f]
