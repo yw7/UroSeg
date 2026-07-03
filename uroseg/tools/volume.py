@@ -52,7 +52,7 @@ def volume_dir(
     if output_csv.exists() and not overwrite:
         return
 
-    inputs = collect_niftis(Path(seg_dir), in_suffix=seg_suffix, in_prefix=seg_prefix)
+    inputs = collect_niftis(Path(seg_dir), suffix=seg_suffix, prefix=seg_prefix)
     rows: list[dict] = []
     for inp in tqdm(inputs, desc='uroseg volume', disable=quiet):
         vols = volume_file(inp, labels)

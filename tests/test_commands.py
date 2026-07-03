@@ -795,7 +795,7 @@ def test_collect_niftis_suffix_filter(tmp_path):
     from uroseg.utils.utils import collect_niftis
     for name in ['sub-01_T1w.nii.gz', 'sub-02_T1w.nii.gz', 'sub-01_T2w.nii.gz']:
         (tmp_path / name).touch()
-    result = collect_niftis(tmp_path, in_suffix='_T1w')
+    result = collect_niftis(tmp_path, suffix='_T1w')
     assert len(result) == 2
     assert all(p.name.endswith('_T1w.nii.gz') for p in result)
 
@@ -804,7 +804,7 @@ def test_collect_niftis_prefix_filter(tmp_path):
     from uroseg.utils.utils import collect_niftis
     for name in ['sub-01.nii.gz', 'pat-01.nii.gz', 'sub-02.nii.gz']:
         (tmp_path / name).touch()
-    result = collect_niftis(tmp_path, in_prefix='sub-')
+    result = collect_niftis(tmp_path, prefix='sub-')
     assert len(result) == 2
     assert all(p.name.startswith('sub-') for p in result)
 
@@ -813,7 +813,7 @@ def test_collect_niftis_both_filters(tmp_path):
     from uroseg.utils.utils import collect_niftis
     for name in ['sub-01_T1w.nii.gz', 'sub-01_T2w.nii.gz', 'pat-01_T1w.nii.gz']:
         (tmp_path / name).touch()
-    result = collect_niftis(tmp_path, in_suffix='_T1w', in_prefix='sub-')
+    result = collect_niftis(tmp_path, suffix='_T1w', prefix='sub-')
     assert len(result) == 1
     assert result[0].name == 'sub-01_T1w.nii.gz'
 
@@ -829,7 +829,7 @@ def test_collect_niftis_single_file_ignores_filter(tmp_path):
     from uroseg.utils.utils import collect_niftis
     f = tmp_path / 'scan.nii.gz'
     f.touch()
-    assert collect_niftis(f, in_suffix='_T1w') == [f]
+    assert collect_niftis(f, suffix='_T1w') == [f]
 
 
 # ── resample dir filtering ─────────────────────────────────────────────────

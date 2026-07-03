@@ -47,8 +47,8 @@ def crop_dir(
     overwrite: bool = False,
     n_jobs: int = 1,
 ) -> None:
-    imgs = collect_niftis(img_dir, in_suffix=img_suffix, in_prefix=img_prefix)
-    segs = collect_niftis(seg_dir, in_suffix=seg_suffix, in_prefix=seg_prefix)
+    imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
+    segs = collect_niftis(seg_dir, suffix=seg_suffix, prefix=seg_prefix)
     if len(imgs) != len(segs):
         print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
         return
@@ -92,8 +92,8 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    imgs = collect_niftis(args.img, in_suffix=args.img_suffix, in_prefix=args.img_prefix)
-    segs = collect_niftis(args.seg, in_suffix=args.seg_suffix, in_prefix=args.seg_prefix)
+    imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)
+    segs = collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)
 
     if len(imgs) != len(segs):
         print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)

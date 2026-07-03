@@ -13,24 +13,15 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
                         help='Suppress progress bar and non-error output')
 
 
-def collect_niftis(path: str | Path, *, in_suffix: str = "", in_prefix: str = "") -> list[Path]:
+def collect_niftis(path: str | Path, *, suffix: str = "", prefix: str = "") -> list[Path]:
     path = Path(path)
     if path.is_file():
         return [path]
-    results = sorted(
-        p for p in path.iterdir()
-        if p.name.endswith('.nii.gz') or p.name.endswith('.nii')
+    return sorted(
+        p
+        for ext in ('nii.gz', 'nii')
+        for p in path.glob(f'{prefix}*{suffix}.{ext}')
     )
-    if in_suffix or in_prefix:
-        def _stem(p: Path) -> str:
-            n = p.name
-            for ext in ('.nii.gz', '.nii'):
-                if n.endswith(ext):
-                    return n[:-len(ext)]
-            return n
-        results = [p for p in results
-                   if _stem(p).endswith(in_suffix) and _stem(p).startswith(in_prefix)]
-    return results
 
 
 def build_output_path(inp: Path, out_dir: Path, prefix: str, suffix: str) -> Path:
@@ -53,7 +44,7 @@ def build_pairs(
     in_suffix: str = "",
     in_prefix: str = "",
 ) -> list[tuple[Path, Path]]:
-    inputs = collect_niftis(inp, in_suffix=in_suffix, in_prefix=in_prefix)
+    inputs = collect_niftis(inp, suffix=in_suffix, prefix=in_prefix)
     out = Path(out)
     pairs = [(i, build_output_path(i, out, prefix, suffix)) for i in inputs]
     if not overwrite:
