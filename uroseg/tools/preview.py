@@ -236,7 +236,7 @@ def preview_file(
     if seg:
         nib_seg = nib.as_closest_canonical(nib.load(seg))
         seg_raw = np.asanyarray(nib_seg.dataobj).squeeze().round().astype(np.uint8)
-        if seg_raw.shape == img_3d.shape:
+        if seg_raw.shape == img_3d.shape:  # assumes same voxel size (true for nnU-Net outputs)
             seg_3d = seg_raw
         else:
             # Different space: fall back to full 3D resample
