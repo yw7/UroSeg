@@ -46,6 +46,7 @@ def preview(
     sliceloc: float = 0.5,
     label_text_right: dict[int, str] | None = None,
     label_text_left: dict[int, str] | None = None,
+    sliceloc_seg: bool = False,
 ) -> np.ndarray:
     """Generate a single-slice RGB preview image.
 
@@ -76,10 +77,19 @@ def preview(
         axis = axis_map[orient]
         idx = int(sliceloc * img_data.shape[axis])
         idx = max(0, min(idx, img_data.shape[axis] - 1))
+
+        if sliceloc_seg and seg_data is not None:
+            other = tuple(i for i in range(3) if i != axis)
+            nonzero = np.any(seg_data != 0, axis=other)
+            nz_idxs = np.where(nonzero)[0]
+            if len(nz_idxs) > 0:
+                seg_min, seg_max = int(nz_idxs[0]), int(nz_idxs[-1])
+                idx = seg_min + _compute_idx(seg_max - seg_min + 1, sliceloc)
+
         slice_img = np.take(img_data, idx, axis=axis).astype(float)
         raw_seg = np.take(seg_data, idx, axis=axis) if seg_data is not None else None
     else:
-        # 2D input: caller pre-sliced; orient/sliceloc are ignored
+        # 2D input: sliceloc_seg has no effect (slice already chosen by caller)
         slice_img = img_data.astype(float)
         raw_seg = seg_data
 
@@ -206,6 +216,7 @@ def preview_file(
     out_suffix: str = "",
     out_prefix: str = "",
     overwrite: bool = False,
+    sliceloc_seg: bool = False,
 ) -> Path:
     img_path = Path(img)
     output_path = Path(output)
@@ -236,6 +247,13 @@ def preview_file(
             zooms = np.ones(3)
 
     idx = _compute_idx(img_3d.shape[axis], sliceloc)
+    if sliceloc_seg and seg_3d is not None:
+        other = tuple(i for i in range(3) if i != axis)
+        nonzero = np.any(seg_3d != 0, axis=other)
+        nz_idxs = np.where(nonzero)[0]
+        if len(nz_idxs) > 0:
+            seg_min, seg_max = int(nz_idxs[0]), int(nz_idxs[-1])
+            idx = seg_min + _compute_idx(seg_max - seg_min + 1, sliceloc)
 
     img_slice = _zoom_slice(np.take(img_3d, idx, axis=axis), zooms, axis, order=3)
     seg_slice = (
@@ -270,6 +288,7 @@ def preview_dir(
     seg_prefix: str = "",
     overwrite: bool = False,
     keep_structure: bool = True,
+    sliceloc_seg: bool = False,
     n_jobs: int = 1,
 ) -> None:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
@@ -290,7 +309,7 @@ def preview_dir(
             preview_file,
             orient=orient, sliceloc=sliceloc,
             label_text_right=label_text_right, label_text_left=label_text_left,
-            overwrite=overwrite,
+            overwrite=overwrite, sliceloc_seg=sliceloc_seg,
         ),
         img_paths, out_paths, seg_paths,
         max_workers=n_jobs,
@@ -327,6 +346,12 @@ def main() -> None:
         type=float,
         default=0.5,
         help='Slice position as fraction 0.0–1.0 along the chosen axis (default: 0.5 = middle)',
+    )
+    parser.add_argument(
+        '--sliceloc-seg', action='store_true', dest='sliceloc_seg',
+        help='Compute sliceloc relative to the seg bounding box (non-zero voxels) '
+             'along the chosen axis, instead of the full volume extent '
+             '(ignored when no seg is provided)',
     )
     parser.add_argument(
         '--label-text-right', '-ltr',
@@ -385,7 +410,7 @@ def main() -> None:
             preview_file,
             orient=args.orient, sliceloc=args.sliceloc,
             label_text_right=ltr or None, label_text_left=ltl or None,
-            overwrite=args.overwrite,
+            overwrite=args.overwrite, sliceloc_seg=args.sliceloc_seg,
         ),
         img_paths, out_paths, seg_paths,
         max_workers=args.max_workers,
