@@ -6,6 +6,10 @@ def test_public_api_models():
     assert hasattr(uroseg, "get_model")
     assert hasattr(uroseg, "list_models")
     assert uroseg.get_model("prostate").name == "prostate"
+    assert hasattr(uroseg, "Pipeline")
+    assert hasattr(uroseg, "ProstatePipeline")
+    assert hasattr(uroseg, "BladderPipeline")
+    assert uroseg.ProstatePipeline().model.name == "prostate"
 
 
 def test_public_api_inmemory():

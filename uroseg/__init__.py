@@ -5,6 +5,9 @@ from uroseg.models import get_model, list_models
 from uroseg.models.prostate import Prostate
 from uroseg.models.bladder import Bladder
 
+# Pipelines
+from uroseg.pipelines import Pipeline, ProstatePipeline, BladderPipeline
+
 # In-memory data layer
 from uroseg.utils.image import Image
 from uroseg.tools.largest_component import largest_component
@@ -48,6 +51,9 @@ __all__ = [
     "list_models",
     "Prostate",
     "Bladder",
+    "Pipeline",
+    "ProstatePipeline",
+    "BladderPipeline",
     "Image",
     # in-memory
     "map_labels",
