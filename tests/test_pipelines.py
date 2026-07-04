@@ -1,5 +1,8 @@
 from __future__ import annotations
 from pathlib import Path
+import argparse
+import sys
+from unittest.mock import patch
 
 import numpy as np
 import nibabel as nib
@@ -33,6 +36,15 @@ class FakeModel(SegModel):
         out_dir.mkdir(parents=True, exist_ok=True)
         for f in sorted(Path(input_dir).glob("*.nii.gz")):
             shutil.copy(f, out_dir / f.name)
+
+    def predict_cli(self, args) -> None:
+        import shutil
+        from uroseg.utils.utils import collect_niftis
+
+        out_dir = Path(args.out)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for inp in collect_niftis(args.img):
+            shutil.copy(inp, out_dir / inp.name)
 
 
 class FakePipeline(Pipeline):
@@ -74,3 +86,62 @@ def test_run_directory_writes_one_row_per_file(tmp_path):
     assert (out_dir / "labels" / "b.nii.gz").exists()
     rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
     assert len(rows) == 3
+
+
+def _make_args(**overrides) -> argparse.Namespace:
+    defaults = dict(
+        img=None,
+        out=None,
+        fold=0,
+        device="cuda",
+        iso=False,
+        out_suffix="",
+        out_prefix="",
+        data_dir=None,
+        overwrite=False,
+        max_workers=1,
+        quiet=True,
+    )
+    defaults.update(overrides)
+    return argparse.Namespace(**defaults)
+
+
+# ── Pipeline.run_cli / cli_main ──────────────────────────────────────────────
+
+
+def test_run_cli_redirects_out_to_labels_dir(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+    args = _make_args(img=str(seg), out=str(out_dir))
+
+    FakePipeline().run_cli(args)
+
+    assert (out_dir / "labels" / "scan.nii.gz").exists()
+    assert args.out == str(out_dir / "labels")
+    rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
+    assert rows[1] == "scan,8.0"
+
+
+def test_run_cli_defaults_out_to_cwd(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    args = _make_args(img=str(seg), out=None)
+
+    FakePipeline().run_cli(args)
+
+    assert (tmp_path / "labels" / "scan.nii.gz").exists()
+    assert (tmp_path / "fake_volumes.csv").exists()
+
+
+def test_cli_main_parses_args_and_runs(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+
+    with patch.object(sys, "argv", ["uroseg-fake", str(seg), str(out_dir), "--quiet"]):
+        FakePipeline.cli_main()
+
+    assert (out_dir / "labels" / "scan.nii.gz").exists()
+    assert (out_dir / "fake_volumes.csv").exists()
