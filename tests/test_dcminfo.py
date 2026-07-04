@@ -5,11 +5,25 @@ from pydicom.dataset import FileDataset, FileMetaDataset
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
 
 _EXPECTED_TAGS = [
-    "PatientAge", "PatientSex", "PatientWeight", "PatientSize",
-    "Manufacturer", "ManufacturerModelName", "SoftwareVersions", "AngioFlag",
-    "SliceThickness", "SpacingBetweenSlices", "EchoTime", "RepetitionTime",
-    "FlipAngle", "PixelSpacing", "MagneticFieldStrength", "SeriesDescription",
-    "ProtocolName", "PatientPosition", "BodyPartExamined",
+    "PatientAge",
+    "PatientSex",
+    "PatientWeight",
+    "PatientSize",
+    "Manufacturer",
+    "ManufacturerModelName",
+    "SoftwareVersions",
+    "AngioFlag",
+    "SliceThickness",
+    "SpacingBetweenSlices",
+    "EchoTime",
+    "RepetitionTime",
+    "FlipAngle",
+    "PixelSpacing",
+    "MagneticFieldStrength",
+    "SeriesDescription",
+    "ProtocolName",
+    "PatientPosition",
+    "BodyPartExamined",
 ]
 
 
@@ -20,8 +34,6 @@ def _make_dicom(path: Path, **tags) -> Path:
     file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
 
     ds = FileDataset(str(path), {}, file_meta=file_meta, preamble=b"\0" * 128)
-    ds.is_little_endian = True
-    ds.is_implicit_VR = False
     for key, value in tags.items():
         setattr(ds, key, value)
 

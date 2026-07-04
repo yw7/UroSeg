@@ -6,7 +6,12 @@ import numpy as np
 from tqdm import tqdm
 
 from uroseg.utils.image import Image
-from uroseg.utils.utils import add_common_args, collect_niftis, strip_nifti_ext, write_csv
+from uroseg.utils.utils import (
+    add_common_args,
+    collect_niftis,
+    strip_nifti_ext,
+    write_csv,
+)
 
 
 def volume(img: Image, labels: dict) -> dict[str, float]:

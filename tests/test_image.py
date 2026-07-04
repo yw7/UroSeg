@@ -157,7 +157,10 @@ def test_load_dcm_single_file(tmp_path):
     vol.SetSpacing((0.5, 0.6, 2.0))
     vol.SetOrigin((1.0, 2.0, 3.0))
     sl = vol[:, :, 0]
-    sl.SetMetaData("0020|0032", "\\".join(str(v) for v in vol.TransformIndexToPhysicalPoint((0, 0, 0))))
+    sl.SetMetaData(
+        "0020|0032",
+        "\\".join(str(v) for v in vol.TransformIndexToPhysicalPoint((0, 0, 0))),
+    )
     sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
     sl.SetMetaData("0020|000e", "1.2.3.4.5")
     path = tmp_path / "slice.dcm"
@@ -203,7 +206,11 @@ def _write_dicom_series(tmp_path, folder_name, data, spacing, origin, series_uid
 def test_load_dicom_series_directory(tmp_path):
     data = np.random.randint(0, 1000, (5, 10, 12)).astype(np.int16)  # (z, y, x)
     d = _write_dicom_series(
-        tmp_path, "series", data, spacing=(0.5, 0.6, 2.0), origin=(1.0, 2.0, 3.0),
+        tmp_path,
+        "series",
+        data,
+        spacing=(0.5, 0.6, 2.0),
+        origin=(1.0, 2.0, 3.0),
         series_uid="1.2.3.4.5",
     )
     img = Image.load(d)
@@ -235,7 +242,10 @@ def test_load_directory_multiple_series_raises(tmp_path):
         sl = vol[:, :, i]
         sl.SetMetaData("0020|000e", "2.2.2")
         sl.SetMetaData("0020|0013", str(i))
-        sl.SetMetaData("0020|0032", "\\".join(str(v) for v in vol.TransformIndexToPhysicalPoint((0, 0, i))))
+        sl.SetMetaData(
+            "0020|0032",
+            "\\".join(str(v) for v in vol.TransformIndexToPhysicalPoint((0, 0, i))),
+        )
         sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
         writer.SetFileName(str(d / "a" / f"other{i:03d}.dcm"))
         writer.Execute(sl)

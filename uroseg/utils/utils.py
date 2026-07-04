@@ -116,7 +116,9 @@ def build_triples(
     return triples
 
 
-def write_csv(rows: list[dict], path: Path, fieldnames: list[str] | None = None) -> None:
+def write_csv(
+    rows: list[dict], path: Path, fieldnames: list[str] | None = None
+) -> None:
     if not rows:
         path.write_text(",".join(fieldnames) + "\n" if fieldnames else "filename\n")
         return
