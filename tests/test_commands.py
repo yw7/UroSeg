@@ -1146,6 +1146,72 @@ def test_preview_cli_with_seg(img_file, seg_file, tmp_path):
     assert (out / "img_preview_sag_0.5.jpg").exists()
 
 
+def test_preview_cli_seg_count_mismatch_exits_1(img_file, seg_file, tmp_path):
+    import shutil
+    import subprocess
+    import sys
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+    shutil.copy(img_file, img_dir / "b.nii.gz")
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "preview",
+            "--img",
+            str(img_dir),
+            "--seg",
+            str(seg_dir),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Mismatch" in result.stderr
+
+
+def test_preview_dir_seg_count_mismatch_returns_early(img_file, seg_file, tmp_path, capsys):
+    """Test that preview_dir() returns early when seg count != img count."""
+    import shutil
+    from uroseg.tools.preview import preview_dir
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+    shutil.copy(img_file, img_dir / "b.nii.gz")
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+
+    # Call preview_dir directly; it should return without raising
+    preview_dir(str(img_dir), str(out), seg_dir=str(seg_dir))
+
+    # Check stderr for mismatch message
+    captured = capsys.readouterr()
+    assert "Mismatch" in captured.err
+    assert "2 images vs 1 segs" in captured.err
+
+    # Verify no output files were created
+    output_files = list(out.glob("*.jpg"))
+    assert len(output_files) == 0
+
+
 def test_preview_cli_orient_cor_sliceloc(img_file, tmp_path):
     """CLI --orient cor --sliceloc 0.3 produces correctly named output."""
     import subprocess
@@ -1207,6 +1273,18 @@ def test_preview_cli_label_text_right(img_file, seg_file, tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert (out / "img_preview_sag_0.5.jpg").exists()
+
+
+def test_preview_dir_quiet_suppresses_progress_bar(
+    img_file, seg_file, tmp_path, capsys
+):
+    from uroseg.tools.preview import preview_dir
+
+    out = tmp_path / "out"
+    preview_dir(img_file, out, seg_dir=seg_file, quiet=True)
+
+    assert (out / "img_sag_0.5.jpg").exists()
+    assert capsys.readouterr().err == ""
 
 
 # ── cpdir ─────────────────────────────────────────────────────────────────────

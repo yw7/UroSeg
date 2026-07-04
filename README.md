@@ -48,12 +48,16 @@ pip install -e .
 **Breaking change:** Previously, `uroseg <model>` ran raw model inference only, writing segmentation directly to your output folder. That behavior is now `uroseg predict <model>`. If you have existing scripts or pipelines relying on the old `uroseg <model>` output layout, switch them to `uroseg predict <model>` to maintain the same behavior.
 
 ```bash
-# Single file — writes out/labels/scan.nii.gz + out/prostate_volumes.csv
+# Single file — writes out/labels/scan.nii.gz, out/preview/scan_ax_0.5.jpg,
+# and out/prostate_volumes.csv
 uroseg prostate scan.nii.gz out/
 uroseg bladder  scan.nii.gz out/
 
 # Whole folder — one CSV row per file
 uroseg prostate mri_dir/ out/
+
+# Skip the preview/ folder
+uroseg prostate scan.nii.gz out/ --no-preview
 
 # Keep output in 1mm isotropic space instead of resampling back to input
 uroseg prostate scan.nii.gz out/ --iso
@@ -62,6 +66,10 @@ uroseg prostate scan.nii.gz out/ --iso
 uroseg prostate scan.nii.gz out/ --device cpu
 uroseg prostate scan.nii.gz out/ --device mps
 ```
+
+`out/preview/` holds one axial, contour-outlined JPG per case, centered on
+the segmentation's mid-slice — a quick sanity check without opening a NIfTI
+viewer.
 
 For raw segmentation only (no volumes CSV), use `uroseg predict <model>`:
 
@@ -132,8 +140,9 @@ import uroseg
 uroseg.Prostate().predict('scan.nii.gz', 'segs/')
 uroseg.Bladder().predict('scan.nii.gz', 'segs/')
 
-# Pipeline (segment + volumes)
+# Pipeline (segment + volumes + preview)
 uroseg.ProstatePipeline().run('scan.nii.gz', 'out/')
+uroseg.ProstatePipeline().run('scan.nii.gz', 'out/', preview=False)  # skip preview/
 
 # Volume
 vols = uroseg.volume('seg.nii.gz', {'prostate': [1, 2, 3], 'prostate_tz': 2})
