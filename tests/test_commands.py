@@ -1075,6 +1075,27 @@ def test_preview_file_different_origin_seg_resampled(tmp_path):
     )
 
 
+def test_preview_file_averages_4d_image(tmp_path):
+    """A 4D image input is averaged to 3D before slicing, instead of crashing."""
+    import nibabel as nib
+    from uroseg.tools.preview import preview_file
+
+    data_4d = np.stack(
+        [
+            np.zeros((20, 20, 20), dtype=np.int16),
+            np.full((20, 20, 20), 100, dtype=np.int16),
+        ],
+        axis=-1,
+    )
+    img_path = tmp_path / "img4d.nii.gz"
+    nib.save(nib.Nifti1Image(data_4d, np.eye(4)), img_path)
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    result = preview_file(img_path, out_dir, overwrite=True)
+    assert result.exists()
+
+
 def test_preview_contour_fewer_pixels_than_filled(img_file, seg_file):
     """contour=True colors only border pixels — fewer than filled mode."""
     from uroseg.tools.preview import preview
