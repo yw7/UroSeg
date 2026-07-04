@@ -31,6 +31,7 @@ from uroseg.tools.transform_seg2image import transform_seg2image_file
 from uroseg.tools.cpdir import cpdir_file
 from uroseg.tools.volume import volume_file
 from uroseg.tools.dcminfo import dcminfo_file
+from uroseg.tools.convert import convert_file
 
 # Tools — directory (multiprocessing)
 from uroseg.tools.map_labels import map_labels_dir
@@ -43,6 +44,7 @@ from uroseg.tools.transform_seg2image import transform_seg2image_dir
 from uroseg.tools.cpdir import cpdir_dir
 from uroseg.tools.volume import volume_dir
 from uroseg.tools.dcminfo import dcminfo_dir
+from uroseg.tools.convert import convert_dir
 
 try:
     __version__ = version("uroseg")
@@ -79,6 +81,7 @@ __all__ = [
     "volume_file",
     "dcminfo_file",
     "cpdir_file",
+    "convert_file",
     # directory
     "map_labels_dir",
     "resample_dir",
@@ -90,4 +93,5 @@ __all__ = [
     "volume_dir",
     "dcminfo_dir",
     "cpdir_dir",
+    "convert_dir",
 ]
