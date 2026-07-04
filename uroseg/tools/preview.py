@@ -459,53 +459,37 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    base_dir = Path(args.img) if not args.flat and Path(args.img).is_dir() else None
-    imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)
-    segs = (
-        collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)
-        if args.seg
-        else [None] * len(imgs)
-    )
-    if args.seg and len(segs) != len(imgs):
-        print(
-            f"Mismatch: {len(imgs)} images vs {len(segs)} segs.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    out_dir = Path(args.out)
+    if args.seg:
+        imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)
+        segs = collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)
+        if len(segs) != len(imgs):
+            print(
+                f"Mismatch: {len(imgs)} images vs {len(segs)} segs.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     ltr = _parse_label_text(args.label_text_right)
     ltl = _parse_label_text(args.label_text_left)
 
-    def _out(i: Path) -> Path:
-        return _build_jpg_path(
-            i,
-            out_dir,
-            args.out_prefix,
-            args.out_suffix,
-            orient=args.orient,
-            sliceloc=args.sliceloc,
-            base_dir=base_dir,
-        )
-
-    candidates = [(i, s, _out(i)) for i, s in zip(imgs, segs)]
-    triples = [t for t in candidates if args.overwrite or not t[2].exists()]
-    img_paths, seg_paths, out_paths = unzip3(triples)
-    process_map(
-        functools.partial(
-            preview_file,
-            orient=args.orient,
-            sliceloc=args.sliceloc,
-            label_text_right=ltr or None,
-            label_text_left=ltl or None,
-            overwrite=args.overwrite,
-            sliceloc_seg=args.sliceloc_seg,
-            contour=args.contour,
-        ),
-        img_paths,
-        out_paths,
-        seg_paths,
-        max_workers=args.max_workers,
-        disable=args.quiet,
-        desc="uroseg preview",
+    preview_dir(
+        args.img,
+        args.out,
+        seg_dir=args.seg,
+        orient=args.orient,
+        sliceloc=args.sliceloc,
+        label_text_right=ltr or None,
+        label_text_left=ltl or None,
+        out_suffix=args.out_suffix,
+        out_prefix=args.out_prefix,
+        img_suffix=args.img_suffix,
+        img_prefix=args.img_prefix,
+        seg_suffix=args.seg_suffix,
+        seg_prefix=args.seg_prefix,
+        overwrite=args.overwrite,
+        keep_structure=not args.flat,
+        sliceloc_seg=args.sliceloc_seg,
+        contour=args.contour,
+        n_jobs=args.max_workers,
+        quiet=args.quiet,
     )

@@ -1146,6 +1146,42 @@ def test_preview_cli_with_seg(img_file, seg_file, tmp_path):
     assert (out / "img_preview_sag_0.5.jpg").exists()
 
 
+def test_preview_cli_seg_count_mismatch_exits_1(img_file, seg_file, tmp_path):
+    import shutil
+    import subprocess
+    import sys
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+    shutil.copy(img_file, img_dir / "b.nii.gz")
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "preview",
+            "--img",
+            str(img_dir),
+            "--seg",
+            str(seg_dir),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Mismatch" in result.stderr
+
+
 def test_preview_cli_orient_cor_sliceloc(img_file, tmp_path):
     """CLI --orient cor --sliceloc 0.3 produces correctly named output."""
     import subprocess
