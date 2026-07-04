@@ -95,7 +95,7 @@ uroseg map --seg seg.nii.gz --out out/ --map 1:10 2:20
 uroseg map --seg seg.nii.gz --out out/ --map labels.json
 
 # Resample segmentation to reference image space
-uroseg transform_seg2image --seg seg.nii.gz --img ref.nii.gz --out-seg out/
+uroseg transform_seg2image --seg seg.nii.gz --img ref.nii.gz --out out/
 
 # Copy/rename NIfTI files
 uroseg cpdir --img dir/ --out copy/ --out-prefix sub01_
