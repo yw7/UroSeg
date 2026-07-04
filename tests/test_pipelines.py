@@ -90,6 +90,26 @@ def test_run_directory_writes_one_row_per_file(tmp_path):
     assert len(rows) == 3
 
 
+def test_run_creates_preview_by_default(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+
+    FakePipeline().run(seg, out_dir)
+
+    assert (out_dir / "preview" / "scan_ax_0.5.jpg").exists()
+
+
+def test_run_preview_false_skips_preview_folder(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+
+    FakePipeline().run(seg, out_dir, preview=False)
+
+    assert not (out_dir / "preview").exists()
+
+
 def _make_args(**overrides) -> argparse.Namespace:
     defaults = dict(
         img=None,

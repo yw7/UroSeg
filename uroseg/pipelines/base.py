@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 from uroseg.models.base import SegModel, add_inference_args
+from uroseg.tools.preview import preview_dir
 from uroseg.tools.volume import volume_dir
 
 
@@ -16,6 +17,7 @@ class Pipeline:
         fold: int = 0,
         device: str = "cuda",
         iso: bool = False,
+        preview: bool = True,
     ) -> None:
         """Python API: predict into <output_dir>/labels/, then volume that folder."""
         output_dir = Path(output_dir)
@@ -31,6 +33,32 @@ class Pipeline:
             self.model.labels,
             overwrite=True,
             quiet=True,
+        )
+        if preview:
+            self._write_preview(input, labels_dir, output_dir, overwrite=True, quiet=True)
+
+    def _write_preview(
+        self,
+        img_input: Path | str,
+        labels_dir: Path,
+        output_dir: Path,
+        *,
+        overwrite: bool,
+        quiet: bool,
+        n_jobs: int = 1,
+    ) -> None:
+        """Render one axial, mid-segmentation contour JPG per case into <output_dir>/preview/."""
+        preview_dir(
+            img_input,
+            output_dir / "preview",
+            seg_dir=labels_dir,
+            orient="ax",
+            sliceloc=0.5,
+            sliceloc_seg=True,
+            contour=True,
+            overwrite=overwrite,
+            quiet=quiet,
+            n_jobs=n_jobs,
         )
 
     def run_cli(self, args) -> None:
