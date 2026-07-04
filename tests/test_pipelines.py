@@ -4,6 +4,8 @@ import argparse
 import sys
 from unittest.mock import patch
 
+import pytest
+
 import numpy as np
 import nibabel as nib
 
@@ -145,3 +147,38 @@ def test_cli_main_parses_args_and_runs(tmp_path):
 
     assert (out_dir / "labels" / "scan.nii.gz").exists()
     assert (out_dir / "fake_volumes.csv").exists()
+
+
+# ── registry / organ bindings ────────────────────────────────────────────────
+
+
+def test_get_pipeline_returns_bound_model():
+    from uroseg.pipelines import get_pipeline
+
+    assert get_pipeline("prostate").model.name == "prostate"
+    assert get_pipeline("bladder").model.name == "bladder"
+
+
+def test_list_pipelines_includes_registered_organs():
+    from uroseg.pipelines import list_pipelines
+
+    names = list_pipelines()
+    assert "prostate" in names
+    assert "bladder" in names
+
+
+def test_get_pipeline_unknown_raises():
+    from uroseg.pipelines import get_pipeline
+
+    with pytest.raises(ValueError, match="Unknown pipeline"):
+        get_pipeline("kidney")
+
+
+def test_prostate_pipeline_main_help_exits_zero(capsys):
+    from uroseg.pipelines.prostate import main
+
+    with patch.object(sys, "argv", ["uroseg-prostate", "-h"]):
+        with pytest.raises(SystemExit) as exc:
+            main()
+    assert exc.value.code == 0
+    assert "volumes" in capsys.readouterr().out.lower()
