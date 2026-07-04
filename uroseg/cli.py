@@ -13,6 +13,7 @@ _TOOL_MODULES = {
     "cpdir": "uroseg.tools.cpdir",
     "transform_seg2image": "uroseg.tools.transform_seg2image",
     "volume": "uroseg.tools.volume",
+    "dcminfo": "uroseg.tools.dcminfo",
 }
 
 
