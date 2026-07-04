@@ -47,6 +47,11 @@ pip install -e .
 
 **Breaking change:** Previously, `uroseg <model>` ran raw model inference only, writing segmentation directly to your output folder. That behavior is now `uroseg predict <model>`. If you have existing scripts or pipelines relying on the old `uroseg <model>` output layout, switch them to `uroseg predict <model>` to maintain the same behavior.
 
+Non-nifti input (a DICOM series folder, a single DICOM/nrrd file, or a batch
+folder of such items) is automatically converted to `.nii.gz` first, into
+`out/nifti/`. If the source is DICOM, tag metadata is also written to
+`out/dicom_metadata.csv`.
+
 ```bash
 # Single file — writes out/labels/scan.nii.gz + out/prostate_volumes.csv
 uroseg prostate scan.nii.gz out/
@@ -82,6 +87,10 @@ uroseg volume --seg segs/       --model prostate  --out volumes.csv
 # Extract common DICOM tags to CSV
 uroseg dcminfo --input dicom_dir/       --out metadata.csv
 uroseg dcminfo --input dicom_dir/a.dcm
+
+# Convert any supported format (DICOM series/file, nrrd, mgz...) to nii.gz
+uroseg convert --input dicom_dir/       --out out/ --out-csv metadata.csv
+uroseg convert --input scan.dcm         --out out/
 
 # Generate JPG slice preview with optional seg overlay
 uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient sag --sliceloc 0.5
@@ -141,6 +150,8 @@ vols = uroseg.volume('seg.nii.gz', {'prostate': [1, 2, 3], 'prostate_tz': 2})
 
 # Tools
 uroseg.resample('scan.nii.gz', 'out/', mm=1.0)
+uroseg.convert_file('scan.dcm', 'out/')
+uroseg.convert_dir('dicom_dir/', 'out/', out_csv='metadata.csv')
 uroseg.crop('scan.nii.gz', 'seg.nii.gz', 'out/')
 uroseg.reorient('scan.nii.gz', 'out/')
 uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', orient='sag', sliceloc=0.5)
