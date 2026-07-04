@@ -8,6 +8,7 @@ _TOOL_MODULES = {
     "preview": "uroseg.tools.preview",
     "crop": "uroseg.tools.crop",
     "largest_component": "uroseg.tools.largest_component",
+    "nearest_label": "uroseg.tools.nearest_label",
     "reorient": "uroseg.tools.reorient",
     "cpdir": "uroseg.tools.cpdir",
     "transform_seg2image": "uroseg.tools.transform_seg2image",

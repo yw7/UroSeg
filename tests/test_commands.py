@@ -675,6 +675,66 @@ def test_nearest_label_filters_absent_explicit_labels():
     assert result[0, 0, 3] == 2
 
 
+def test_nearest_label_cli(seg_file, tmp_path):
+    import subprocess
+    import sys
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "nearest_label",
+            "--seg",
+            str(seg_file),
+            "--out",
+            str(out),
+            "--out-suffix",
+            "_nl",
+            "--label",
+            "1",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out / "seg_nl.nii.gz").exists()
+
+
+def test_nearest_label_cli_warns_and_passes_through_on_no_candidates(tmp_path):
+    import subprocess
+    import sys
+
+    data = np.zeros((10, 10, 10), dtype=np.int16)
+    data[2:5, 2:5, 2:5] = 1  # only label present
+    seg_path = tmp_path / "only_one_label.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), seg_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "nearest_label",
+            "--seg",
+            str(seg_path),
+            "--out",
+            str(out),
+            "--label",
+            "1",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "warning" in result.stderr.lower()
+    result_img = Image.load(out / "only_one_label.nii.gz")
+    assert np.array_equal(result_img.data, data)
+
+
 # ── crop_image2seg ────────────────────────────────────────────────────────────
 
 
@@ -1424,6 +1484,30 @@ def test_map_labels_dir_public_api(tmp_path):
     for i in range(2):
         nib.save(nib.Nifti1Image(data, np.eye(4)), in_dir / f"seg{i}.nii.gz")
     map_labels_dir(in_dir, out_dir, map={1: 99}, out_suffix="_mapped", n_jobs=1)
+    assert len(list(out_dir.glob("*.nii.gz"))) == 2
+
+
+def test_nearest_label_public_api(seg_file, tmp_path):
+    from uroseg.tools.nearest_label import nearest_label_file
+
+    out = tmp_path / "out.nii.gz"
+    result = nearest_label_file(seg_file, out, label=1)
+    assert result == out
+    assert out.exists()
+
+
+def test_nearest_label_dir_public_api(tmp_path):
+    from uroseg.tools.nearest_label import nearest_label_dir
+
+    in_dir = tmp_path / "in"
+    in_dir.mkdir()
+    out_dir = tmp_path / "out"
+    data = np.zeros((10, 10, 10), dtype=np.int16)
+    data[1:3, 1:3, 1:3] = 1
+    data[6:9, 6:9, 6:9] = 2
+    for i in range(2):
+        nib.save(nib.Nifti1Image(data, np.eye(4)), in_dir / f"seg{i}.nii.gz")
+    nearest_label_dir(in_dir, out_dir, label=1, out_suffix="_nl", n_jobs=1)
     assert len(list(out_dir.glob("*.nii.gz"))) == 2
 
 
