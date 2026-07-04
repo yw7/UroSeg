@@ -1,13 +1,17 @@
 from __future__ import annotations
 import argparse
-import csv
 from pathlib import Path
 
 import numpy as np
 from tqdm import tqdm
 
 from uroseg.utils.image import Image
-from uroseg.utils.utils import add_common_args, collect_niftis, strip_nifti_ext
+from uroseg.utils.utils import (
+    add_common_args,
+    collect_niftis,
+    strip_nifti_ext,
+    write_csv,
+)
 
 
 def volume(img: Image, labels: dict) -> dict[str, float]:
@@ -59,18 +63,7 @@ def volume_dir(
         rows.append({"filename": strip_nifti_ext(inp.name), **vols})
 
     output_csv.parent.mkdir(parents=True, exist_ok=True)
-    _write_csv(rows, output_csv)
-
-
-def _write_csv(rows: list[dict], path: Path) -> None:
-    if not rows:
-        path.write_text("filename\n")
-        return
-    fieldnames = list(rows[0].keys())
-    with path.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(rows, output_csv)
 
 
 def main() -> None:
@@ -132,7 +125,7 @@ def main() -> None:
     else:
         vols = volume_file(seg_path, labels)
         if args.out:
-            _write_csv(
+            write_csv(
                 [{"filename": strip_nifti_ext(seg_path.name), **vols}],
                 Path(args.out),
             )

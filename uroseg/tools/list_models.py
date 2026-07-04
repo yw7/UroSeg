@@ -11,6 +11,7 @@ _COMMANDS = {
     "transform_seg2image": "Resample segmentation to reference image space",
     "cpdir": "Copy NIfTI files with optional renaming",
     "volume": "Compute label volumes in mm³",
+    "dcminfo": "Extract DICOM metadata to CSV",
     "install": "Download model weights",
     "predict <model>": "Run raw model inference only (no volumes)",
     "train nnunet": "Train with nnU-Net + AugLab",

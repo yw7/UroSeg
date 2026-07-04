@@ -146,3 +146,14 @@ def test_cli_uses_new_tool_paths():
     )
     assert result.returncode == 0
     assert "--seg" in result.stdout or "--seg" in result.stderr
+
+
+def test_cli_dispatches_dcminfo():
+    result = run_uroseg("dcminfo", "--help")
+    assert result.returncode == 0
+    assert "--input" in result.stdout
+
+
+def test_help_contains_dcminfo():
+    result = run_uroseg("--help")
+    assert "dcminfo" in result.stdout

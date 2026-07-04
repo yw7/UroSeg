@@ -28,6 +28,7 @@ def test_public_api_inmemory():
         "transform_seg2image",
         "preview",
         "volume",
+        "dcminfo",
     ]:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
         assert callable(getattr(uroseg, name))
@@ -51,6 +52,7 @@ def test_public_api_file_tools():
         "transform_seg2image_file",
         "preview_file",
         "volume_file",
+        "dcminfo_file",
         "cpdir_file",
     ]:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
@@ -69,6 +71,7 @@ def test_public_api_dir_tools():
         "transform_seg2image_dir",
         "preview_dir",
         "volume_dir",
+        "dcminfo_dir",
         "cpdir_dir",
     ]:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
