@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import csv
 import os
 from pathlib import Path
 
@@ -113,6 +114,17 @@ def build_triples(
     if not overwrite:
         triples = [t for t in triples if not t[2].exists()]
     return triples
+
+
+def write_csv(rows: list[dict], path: Path, fieldnames: list[str] | None = None) -> None:
+    if not rows:
+        path.write_text(",".join(fieldnames) + "\n" if fieldnames else "filename\n")
+        return
+    fieldnames = fieldnames or list(rows[0].keys())
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def resolve_data_path(data_dir: str | None = None) -> Path:

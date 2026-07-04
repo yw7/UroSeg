@@ -129,3 +129,40 @@ def test_get_all_models_returns_dict():
     assert "prostate" in models
     assert "bladder" in models
     assert all(hasattr(m, "name") for m in models.values())
+
+
+def test_write_csv_writes_rows(tmp_path):
+    from uroseg.utils.utils import write_csv
+    import csv
+
+    path = tmp_path / "out.csv"
+    write_csv([{"a": 1, "b": 2}, {"a": 3, "b": 4}], path)
+    rows = list(csv.DictReader(path.open()))
+    assert rows == [{"a": "1", "b": "2"}, {"a": "3", "b": "4"}]
+
+
+def test_write_csv_empty_rows_no_fieldnames(tmp_path):
+    from uroseg.utils.utils import write_csv
+
+    path = tmp_path / "out.csv"
+    write_csv([], path)
+    assert path.read_text() == "filename\n"
+
+
+def test_write_csv_empty_rows_with_fieldnames(tmp_path):
+    from uroseg.utils.utils import write_csv
+
+    path = tmp_path / "out.csv"
+    write_csv([], path, fieldnames=["FilePath", "Manufacturer"])
+    assert path.read_text() == "FilePath,Manufacturer\n"
+
+
+def test_write_csv_explicit_fieldnames_order(tmp_path):
+    from uroseg.utils.utils import write_csv
+    import csv
+
+    path = tmp_path / "out.csv"
+    write_csv([{"b": 2, "a": 1}], path, fieldnames=["a", "b"])
+    reader = csv.reader(path.open())
+    header = next(reader)
+    assert header == ["a", "b"]
