@@ -27,6 +27,9 @@ def main() -> None:
     if cmd == "install":
         sys.argv = sys.argv[:1] + sys.argv[2:]
         _run_install()
+    elif cmd == "predict":
+        sys.argv = sys.argv[:1] + sys.argv[2:]
+        _predict_dispatch_wrapper()
     elif cmd == "train":
         sys.argv = sys.argv[:1] + sys.argv[2:]
         _train_dispatch_wrapper()
@@ -39,7 +42,7 @@ def main() -> None:
         print(f"Unknown option: {cmd}. Run 'uroseg --help' for help.", file=sys.stderr)
         sys.exit(1)
     else:
-        _dispatch_model(cmd)
+        _dispatch_pipeline(cmd)
 
 
 def _run_install() -> None:
@@ -90,6 +93,23 @@ def _train_dispatch_wrapper() -> None:
         run()
 
 
+def _predict_dispatch_wrapper() -> None:
+    from uroseg.models import list_models
+
+    _HELP = (
+        "Usage: uroseg predict <model> [options]\n"
+        f"Models: {', '.join(sorted(list_models()))}"
+    )
+    argv = sys.argv[1:]
+    if argv and argv[0] in ("-h", "--help"):
+        print(_HELP)
+        sys.exit(0)
+    if not argv:
+        print(_HELP, file=sys.stderr)
+        sys.exit(1)
+    _dispatch_model(argv[0])
+
+
 def _dispatch_model(model: str) -> None:
     import importlib
     from uroseg.models import list_models
@@ -103,6 +123,22 @@ def _dispatch_model(model: str) -> None:
         sys.exit(1)
     sys.argv = sys.argv[:1] + sys.argv[2:]
     mod = importlib.import_module(f"uroseg.models.{model}")
+    mod.main()
+
+
+def _dispatch_pipeline(name: str) -> None:
+    import importlib
+    from uroseg.pipelines import list_pipelines
+
+    if name not in list_pipelines():
+        print(
+            f"Unknown model or subcommand: '{name}'\n"
+            f"Run 'uroseg --help' to see available models and commands.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    sys.argv = sys.argv[:1] + sys.argv[2:]
+    mod = importlib.import_module(f"uroseg.pipelines.{name}")
     mod.main()
 
 

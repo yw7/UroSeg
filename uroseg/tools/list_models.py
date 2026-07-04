@@ -12,6 +12,7 @@ _COMMANDS = {
     "cpdir": "Copy NIfTI files with optional renaming",
     "volume": "Compute label volumes in mm³",
     "install": "Download model weights",
+    "predict <model>": "Run raw model inference only (no volumes)",
     "train nnunet": "Train with nnU-Net + AugLab",
 }
 

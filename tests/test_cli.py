@@ -46,6 +46,7 @@ def test_help_contains_commands():
     assert "train nnunet" in result.stdout
     assert "install" in result.stdout
     assert "crop" in result.stdout
+    assert "predict <model>" in result.stdout
 
 
 def test_list_redirects_to_help():
@@ -67,6 +68,38 @@ def test_unknown_model_exits_nonzero():
     result = run_uroseg("nonexistent_model", "--img", "x", "--out", "y")
     assert result.returncode != 0
     assert "Unknown model" in result.stderr
+
+
+def test_predict_no_model_exits_nonzero():
+    result = run_uroseg("predict")
+    assert result.returncode != 0
+    assert "Usage: uroseg predict" in result.stderr
+
+
+def test_predict_help_exits_zero():
+    result = run_uroseg("predict", "-h")
+    assert result.returncode == 0
+    assert "Usage: uroseg predict" in result.stdout
+
+
+def test_predict_unknown_model_exits_nonzero():
+    result = run_uroseg("predict", "nonexistent_model")
+    assert result.returncode != 0
+    assert "Unknown model" in result.stderr
+
+
+def test_predict_dispatches_to_raw_model_parser():
+    """`uroseg predict prostate --help` shows the raw-inference parser (--fold etc)."""
+    result = run_uroseg("predict", "prostate", "--help")
+    assert result.returncode == 0
+    assert "--fold" in result.stdout
+
+
+def test_bare_model_name_dispatches_to_pipeline_parser():
+    """`uroseg prostate --help` shows the pipeline parser (segment + volumes)."""
+    result = run_uroseg("prostate", "--help")
+    assert result.returncode == 0
+    assert "volumes" in result.stdout.lower()
 
 
 def test_list_cli():
