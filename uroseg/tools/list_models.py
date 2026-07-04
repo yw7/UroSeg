@@ -5,6 +5,7 @@ _COMMANDS = {
     "map": "Remap label IDs",
     "resample": "Resample image to target voxel size",
     "reorient": "Reorient image to RAS canonical",
+    "average4d": "Average a 4D image's last dimension into 3D",
     "largest_component": "Keep largest connected component per label",
     "crop": "Crop image to segmentation bounding box",
     "preview": "Generate JPG slice preview",

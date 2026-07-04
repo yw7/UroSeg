@@ -16,6 +16,7 @@ from uroseg.tools.map_labels import map_labels
 from uroseg.tools.preview import preview
 from uroseg.tools.resample import resample
 from uroseg.tools.reorient import reorient
+from uroseg.tools.average4d import average4d
 from uroseg.tools.crop import crop
 from uroseg.tools.volume import volume
 from uroseg.tools.dcminfo import dcminfo
@@ -27,6 +28,7 @@ from uroseg.tools.preview import preview_file
 from uroseg.tools.crop import crop_file
 from uroseg.tools.largest_component import largest_component_file
 from uroseg.tools.reorient import reorient_file
+from uroseg.tools.average4d import average4d_file
 from uroseg.tools.transform_seg2image import transform_seg2image_file
 from uroseg.tools.cpdir import cpdir_file
 from uroseg.tools.volume import volume_file
@@ -39,6 +41,7 @@ from uroseg.tools.preview import preview_dir
 from uroseg.tools.crop import crop_dir
 from uroseg.tools.largest_component import largest_component_dir
 from uroseg.tools.reorient import reorient_dir
+from uroseg.tools.average4d import average4d_dir
 from uroseg.tools.transform_seg2image import transform_seg2image_dir
 from uroseg.tools.cpdir import cpdir_dir
 from uroseg.tools.volume import volume_dir
@@ -62,6 +65,7 @@ __all__ = [
     "map_labels",
     "resample",
     "reorient",
+    "average4d",
     "largest_component",
     "crop",
     "preview",
@@ -72,6 +76,7 @@ __all__ = [
     "map_labels_file",
     "resample_file",
     "reorient_file",
+    "average4d_file",
     "largest_component_file",
     "crop_file",
     "preview_file",
@@ -83,6 +88,7 @@ __all__ = [
     "map_labels_dir",
     "resample_dir",
     "reorient_dir",
+    "average4d_dir",
     "largest_component_dir",
     "crop_dir",
     "preview_dir",

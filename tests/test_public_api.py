@@ -76,3 +76,11 @@ def test_public_api_dir_tools():
     ]:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
         assert callable(getattr(uroseg, name))
+
+
+def test_average4d_exported():
+    import uroseg
+
+    assert callable(uroseg.average4d)
+    assert callable(uroseg.average4d_file)
+    assert callable(uroseg.average4d_dir)
