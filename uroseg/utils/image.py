@@ -5,6 +5,9 @@ import nibabel as nib
 import nibabel.orientations as nibo
 import nibabel.processing as nibp
 
+_NIBABEL_EXTS = (".nii.gz", ".nii", ".mgz", ".mgh")
+_SITK_EXTS = (".nrrd", ".nhdr", ".dcm")
+
 
 class Image:
     def __init__(self, data: np.ndarray, affine: np.ndarray, header):
@@ -15,11 +18,19 @@ class Image:
     @staticmethod
     def load(path: str | Path) -> Image:
         path = Path(path)
-        img = nib.load(str(path))
-        return Image(
-            data=np.asanyarray(img.dataobj),
-            affine=img.affine.copy(),
-            header=img.header,
+        name = path.name.lower()
+        if name.endswith(_NIBABEL_EXTS):
+            img = nib.load(str(path))
+            return Image(
+                data=np.asanyarray(img.dataobj),
+                affine=img.affine.copy(),
+                header=img.header,
+            )
+        if name.endswith(_SITK_EXTS):
+            return _load_via_sitk(path)
+        raise ValueError(
+            f"Unsupported file extension for {path}. "
+            f"Supported: {', '.join(_NIBABEL_EXTS + _SITK_EXTS)}."
         )
 
     def save(self, path: str | Path) -> None:
@@ -77,6 +88,47 @@ class Image:
         return Image(
             np.asanyarray(canonical.dataobj), canonical.affine, canonical.header
         )
+
+
+def _sitk_to_image(sitk_img) -> Image:
+    """Convert a loaded SimpleITK image into our (data, affine, header) representation.
+
+    SimpleITK arrays are (z, y, x) in LPS space; nibabel arrays are (x, y, z) in RAS+
+    space. The affine conversion was validated by round-tripping a synthetic oblique
+    NIfTI through both nibabel and SimpleITK and comparing the resulting affines and
+    data arrays (exact match).
+    """
+    import SimpleITK as sitk
+
+    ndim = sitk_img.GetDimension()  # DICOM readers always report 3 (depth 1 for a lone slice); nrrd/nhdr can be genuinely 2D
+    data = sitk.GetArrayFromImage(sitk_img).transpose(*reversed(range(ndim)))
+    direction = np.array(sitk_img.GetDirection()).reshape(ndim, ndim)
+    spacing = np.array(sitk_img.GetSpacing())
+    origin = np.array(sitk_img.GetOrigin())
+
+    if ndim == 2:
+        data = data[:, :, np.newaxis]
+        direction3 = np.eye(3)
+        direction3[:2, :2] = direction
+        direction = direction3
+        spacing = np.append(spacing, 1.0)
+        origin = np.append(origin, 0.0)
+
+    affine_lps = np.eye(4)
+    affine_lps[:3, :3] = direction @ np.diag(spacing)
+    affine_lps[:3, 3] = origin
+    affine = np.diag([-1.0, -1.0, 1.0, 1.0]) @ affine_lps
+
+    header = nib.Nifti1Header()
+    header.set_data_shape(data.shape)
+    header.set_zooms(tuple(spacing))
+    return Image(data, affine, header)
+
+
+def _load_via_sitk(path: Path) -> Image:
+    import SimpleITK as sitk
+
+    return _sitk_to_image(sitk.ReadImage(str(path)))
 
 
 def save_nifti_image(data: np.ndarray, affine: np.ndarray, header, path) -> None:

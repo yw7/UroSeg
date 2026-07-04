@@ -1,6 +1,7 @@
 import numpy as np
 import nibabel as nib
 import pytest
+import SimpleITK as sitk
 from uroseg.utils.image import Image
 
 
@@ -114,3 +115,65 @@ def test_as_canonical_returns_image():
     assert isinstance(canonical, Image)
     assert canonical.data.ndim == 3
     assert canonical.data.shape == (10, 10, 10)
+
+
+def _make_sitk_volume(tmp_path, filename, data, spacing, origin):
+    """data must be given in SimpleITK's (z, y, x) array order."""
+    img = sitk.GetImageFromArray(data)
+    img.SetSpacing(spacing)
+    img.SetOrigin(origin)
+    path = tmp_path / filename
+    sitk.WriteImage(img, str(path))
+    return path
+
+
+def test_load_nrrd(tmp_path):
+    data = np.arange(2 * 3 * 4).reshape(2, 3, 4).astype(np.int16)  # (z, y, x)
+    path = _make_sitk_volume(
+        tmp_path, "vol.nrrd", data, spacing=(0.5, 0.6, 2.0), origin=(1.0, 2.0, 3.0)
+    )
+    img = Image.load(path)
+    assert img.data.shape == (4, 3, 2)  # (x, y, z)
+    np.testing.assert_array_equal(img.data, data.transpose(2, 1, 0))
+    assert img.header.get_zooms() == pytest.approx((0.5, 0.6, 2.0))
+    assert img.affine[:3, 3] == pytest.approx((-1.0, -2.0, 3.0))  # LPS->RAS flips x,y
+
+
+def test_load_nhdr(tmp_path):
+    data = np.arange(2 * 3 * 4).reshape(2, 3, 4).astype(np.int16)
+    path = _make_sitk_volume(
+        tmp_path, "vol.nhdr", data, spacing=(1.0, 1.0, 1.0), origin=(0.0, 0.0, 0.0)
+    )
+    img = Image.load(path)
+    assert img.data.shape == (4, 3, 2)
+    np.testing.assert_array_equal(img.data, data.transpose(2, 1, 0))
+
+
+def test_load_dcm_single_file(tmp_path):
+    """A single classic DICOM slice still reads back as a 3D SimpleITK image
+    (depth 1) — GDCM always reports 3 dimensions for DICOM files."""
+    data = np.arange(6 * 7).reshape(1, 7, 6).astype(np.int16)  # (z=1, y, x)
+    vol = sitk.GetImageFromArray(data)
+    vol.SetSpacing((0.5, 0.6, 2.0))
+    vol.SetOrigin((1.0, 2.0, 3.0))
+    sl = vol[:, :, 0]
+    sl.SetMetaData("0020|0032", "\\".join(str(v) for v in vol.TransformIndexToPhysicalPoint((0, 0, 0))))
+    sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
+    sl.SetMetaData("0020|000e", "1.2.3.4.5")
+    path = tmp_path / "slice.dcm"
+    writer = sitk.ImageFileWriter()
+    writer.KeepOriginalImageUIDOn()
+    writer.SetFileName(str(path))
+    writer.Execute(sl)
+
+    img = Image.load(path)
+    assert img.data.shape == (6, 7, 1)
+    np.testing.assert_array_equal(img.data[:, :, 0], data[0].transpose(1, 0))
+    assert img.affine[:3, 3] == pytest.approx((-1.0, -2.0, 3.0))
+
+
+def test_load_unsupported_extension_raises(tmp_path):
+    path = tmp_path / "scan.xyz"
+    path.write_text("not an image")
+    with pytest.raises(ValueError, match="Unsupported file extension"):
+        Image.load(path)
