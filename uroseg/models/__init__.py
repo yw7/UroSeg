@@ -3,9 +3,7 @@ from uroseg.models.base import SegModel, NNUNetSegModel
 from uroseg.models.prostate import Prostate
 from uroseg.models.bladder import Bladder
 
-_REGISTRY: dict[str, type[SegModel]] = {
-    cls.name: cls for cls in [Prostate, Bladder]
-}
+_REGISTRY: dict[str, type[SegModel]] = {cls.name: cls for cls in [Prostate, Bladder]}
 
 
 def get_model(name: str) -> SegModel:

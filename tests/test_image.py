@@ -1,7 +1,6 @@
 import numpy as np
 import nibabel as nib
 import pytest
-from pathlib import Path
 from uroseg.utils.image import Image
 
 
@@ -42,7 +41,7 @@ def test_copy_is_independent(nifti_file):
 
 def test_reorient_ras(nifti_file):
     img = Image.load(nifti_file)
-    reoriented = img.reorient('RAS')
+    reoriented = img.reorient("RAS")
     assert isinstance(reoriented, Image)
     assert reoriented.data.ndim == 3
 
@@ -96,7 +95,6 @@ def test_crop_to_seg_margin():
 
 
 def test_crop_to_seg_updates_affine():
-    import pytest
     data = np.zeros((30, 30, 30), dtype=np.int16)
     affine = np.diag([2.0, 2.0, 2.0, 1.0])
     img = Image(data, affine, nib.Nifti1Header())

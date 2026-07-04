@@ -14,21 +14,26 @@ from uroseg.tools.largest_component import largest_component
 
 
 def _extract_release_id(url: str) -> str:
-    return url.rstrip('/').split('/')[-2]
+    return url.rstrip("/").split("/")[-2]
 
 
 def _download_zip(url: str, tmp_dir: Path) -> Path:
-    zip_name = url.split('/')[-1]
+    zip_name = url.split("/")[-1]
     zip_path = tmp_dir / zip_name
-    with tqdm(unit='B', unit_scale=True, unit_divisor=1024, desc=zip_name) as bar:
+    with tqdm(unit="B", unit_scale=True, unit_divisor=1024, desc=zip_name) as bar:
+
         def reporthook(count, block_size, total_size):
             if total_size > 0:
                 bar.total = total_size
             bar.update(block_size)
+
         try:
             urllib.request.urlretrieve(url, zip_path, reporthook=reporthook)
         except urllib.error.HTTPError as e:
-            print(f"\nDownload failed: HTTP {e.code} {e.reason}\n  URL: {url}", file=sys.stderr)
+            print(
+                f"\nDownload failed: HTTP {e.code} {e.reason}\n  URL: {url}",
+                file=sys.stderr,
+            )
             sys.exit(1)
         except urllib.error.URLError as e:
             print(f"\nDownload failed: {e.reason}\n  URL: {url}", file=sys.stderr)
@@ -41,7 +46,7 @@ def _download_zip(url: str, tmp_dir: Path) -> Path:
 
 def _extract_zip(zip_path: Path, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(zip_path, 'r') as zf:
+    with zipfile.ZipFile(zip_path, "r") as zf:
         zf.extractall(dest)
     zip_path.unlink()
 
@@ -58,30 +63,46 @@ def _find_model_dir(name: str, data_dir: Path) -> Path:
         reverse=True,
     )
     if not releases:
-        raise FileNotFoundError(f"No releases found for model '{name}' under {model_root}.")
+        raise FileNotFoundError(
+            f"No releases found for model '{name}' under {model_root}."
+        )
     return releases[0]
 
 
 def _resolve_data_dir() -> Path:
     from uroseg.utils.utils import resolve_data_path
+
     return resolve_data_path()
 
 
 def add_inference_args(parser: argparse.ArgumentParser) -> None:
     """Add standard inference args to a parser (used by each model's CLI)."""
     from uroseg.utils.utils import add_common_args, data_dir_help
-    parser.add_argument('img', help='Input image file or folder')
-    parser.add_argument('out', nargs='?', default=None,
-                        help='Output file or folder. '
-                             'Default for single-file input: <stem>_<model>.nii.gz next to input. '
-                             'Default for folder input: current directory.')
-    parser.add_argument('--fold', '-f', type=int, default=0, help='nnU-Net fold (default: 0)')
-    parser.add_argument('--device', '-d', default='cuda', choices=['cuda', 'cpu', 'mps'])
-    parser.add_argument('--iso', action='store_true', default=False,
-                        help='Leave output in 1mm canonical space (default: resample back to input)')
-    parser.add_argument('--out-suffix', default='', help='Output filename suffix')
-    parser.add_argument('--out-prefix', default='', help='Output filename prefix')
-    parser.add_argument('--data-dir', default=None, help=data_dir_help())
+
+    parser.add_argument("img", help="Input image file or folder")
+    parser.add_argument(
+        "out",
+        nargs="?",
+        default=None,
+        help="Output file or folder. "
+        "Default for single-file input: <stem>_<model>.nii.gz next to input. "
+        "Default for folder input: current directory.",
+    )
+    parser.add_argument(
+        "--fold", "-f", type=int, default=0, help="nnU-Net fold (default: 0)"
+    )
+    parser.add_argument(
+        "--device", "-d", default="cuda", choices=["cuda", "cpu", "mps"]
+    )
+    parser.add_argument(
+        "--iso",
+        action="store_true",
+        default=False,
+        help="Leave output in 1mm canonical space (default: resample back to input)",
+    )
+    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
+    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
+    parser.add_argument("--data-dir", default=None, help=data_dir_help())
     add_common_args(parser)
 
 
@@ -107,15 +128,25 @@ class SegModel:
             _extract_zip(zip_path, dest)
         print(f"  Done. Weights installed at {dest}")
 
-    def init_predictor(self, model_dir: Path, fold: int = 0, device: str = 'cuda'):
-        raise NotImplementedError(f"{self.__class__.__name__} does not implement init_predictor()")
+    def init_predictor(self, model_dir: Path, fold: int = 0, device: str = "cuda"):
+        raise NotImplementedError(
+            f"{self.__class__.__name__} does not implement init_predictor()"
+        )
 
     def predict_image(self, predictor, img: Image) -> Image:
         """Pure inference on img (canonical 1mm). Returns seg in model space."""
-        raise NotImplementedError(f"{self.__class__.__name__} does not implement predict_image()")
+        raise NotImplementedError(
+            f"{self.__class__.__name__} does not implement predict_image()"
+        )
 
-    def predict(self, input: Path | str, output_dir: Path | str,
-                fold: int = 0, device: str = 'cuda', iso: bool = False) -> Path:
+    def predict(
+        self,
+        input: Path | str,
+        output_dir: Path | str,
+        fold: int = 0,
+        device: str = "cuda",
+        iso: bool = False,
+    ) -> Path:
         """Single-file Python API: load → canonical+1mm → infer → post-process → save."""
         input_path = Path(input)
         img_orig = Image.load(input_path)
@@ -133,8 +164,9 @@ class SegModel:
         save_nifti_seg(seg.data, seg.affine, seg.header, str(out_path))
         return out_path
 
-    def _predict_batch(self, predictor, inputs: list, out_dir: Path,
-                       iso: bool, dest_fn) -> None:
+    def _predict_batch(
+        self, predictor, inputs: list, out_dir: Path, iso: bool, dest_fn
+    ) -> None:
         """Inner loop shared by predict_dir and predict_cli."""
         for inp in inputs:
             img_orig = Image.load(inp)
@@ -146,54 +178,73 @@ class SegModel:
                 seg = transform_seg2image(seg, img_orig)
             save_nifti_seg(seg.data, seg.affine, seg.header, str(dest_fn(inp)))
 
-    def predict_dir(self, input_dir: Path, output_dir: Path,
-                    fold: int = 0, device: str = 'cuda', iso: bool = False) -> None:
+    def predict_dir(
+        self,
+        input_dir: Path,
+        output_dir: Path,
+        fold: int = 0,
+        device: str = "cuda",
+        iso: bool = False,
+    ) -> None:
         """Batch Python API: predict all NIfTIs in a directory, predictor init once."""
         from uroseg.utils.utils import collect_niftis
+
         inputs = collect_niftis(Path(input_dir))
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         model_dir = _find_model_dir(self.name, _resolve_data_dir())
         predictor = self.init_predictor(model_dir, fold=fold, device=device)
-        self._predict_batch(predictor, inputs, output_dir, iso,
-                            dest_fn=lambda inp: output_dir / inp.name)
+        self._predict_batch(
+            predictor,
+            inputs,
+            output_dir,
+            iso,
+            dest_fn=lambda inp: output_dir / inp.name,
+        )
 
     def _resolve_output(self, args, inputs: list) -> tuple:
         """Return (dest_fn, display_path) based on input/output args."""
         from uroseg.utils.utils import build_output_path
+
         single = Path(args.img).is_file()
         out_arg = args.out
 
         if out_arg is None and single:
             inp = inputs[0]
             name = inp.name
-            for ext in ('.nii.gz', '.nii'):
+            for ext in (".nii.gz", ".nii"):
                 if name.endswith(ext):
-                    name = name[:-len(ext)]
+                    name = name[: -len(ext)]
                     break
-            out_file = inp.parent / f'{args.out_prefix}{name}{args.out_suffix}_{self.name}.nii.gz'
+            out_file = (
+                inp.parent
+                / f"{args.out_prefix}{name}{args.out_suffix}_{self.name}.nii.gz"
+            )
             return (lambda _: out_file), out_file
 
         if single and out_arg is not None and not Path(out_arg).is_dir():
             s = out_arg
-            if s.endswith('.nii') and not s.endswith('.nii.gz'):
-                s += '.gz'
-            elif not s.endswith('.nii.gz'):
-                s += '.nii.gz'
+            if s.endswith(".nii") and not s.endswith(".nii.gz"):
+                s += ".gz"
+            elif not s.endswith(".nii.gz"):
+                s += ".nii.gz"
             out_file = Path(s)
             out_file.parent.mkdir(parents=True, exist_ok=True)
             return (lambda _: out_file), out_file
 
-        out_dir = Path(out_arg if out_arg is not None else '.')
+        out_dir = Path(out_arg if out_arg is not None else ".")
         out_dir.mkdir(parents=True, exist_ok=True)
         return (
-            lambda inp: build_output_path(inp, out_dir, args.out_prefix, args.out_suffix),
+            lambda inp: build_output_path(
+                inp, out_dir, args.out_prefix, args.out_suffix
+            ),
             out_dir,
         )
 
     def predict_cli(self, args) -> None:
         """CLI prediction: auto-install, tqdm progress, predictor init once."""
         from uroseg.utils.utils import collect_niftis, resolve_data_path
+
         data_path = resolve_data_path(args.data_dir)
         try:
             model_dir = _find_model_dir(self.name, data_path)
@@ -207,20 +258,27 @@ class SegModel:
             sys.exit(1)
         dest_fn, display_out = self._resolve_output(args, inputs)
         predictor = self.init_predictor(model_dir, fold=args.fold, device=args.device)
-        filtered = [inp for inp in inputs if args.overwrite or not dest_fn(inp).exists()]
+        filtered = [
+            inp for inp in inputs if args.overwrite or not dest_fn(inp).exists()
+        ]
         self._predict_batch(
             predictor,
-            tqdm(filtered, desc=f'uroseg {self.name}', disable=args.quiet),
-            Path('.'), args.iso,
+            tqdm(filtered, desc=f"uroseg {self.name}", disable=args.quiet),
+            Path("."),
+            args.iso,
             dest_fn=dest_fn,
         )
         if not args.quiet:
-            print(f"Segmentation{'s' if len(inputs) > 1 else ''} saved to {display_out}")
+            print(
+                f"Segmentation{'s' if len(inputs) > 1 else ''} saved to {display_out}"
+            )
 
     @classmethod
     def cli_main(cls) -> None:
         """Entry point for each model's CLI. Call as `MyModel.cli_main()` from main()."""
-        parser = argparse.ArgumentParser(prog=f'uroseg {cls.name}', description=cls.description)
+        parser = argparse.ArgumentParser(
+            prog=f"uroseg {cls.name}", description=cls.description
+        )
         add_inference_args(parser)
         args = parser.parse_args()
         cls().predict_cli(args)
@@ -229,12 +287,14 @@ class SegModel:
 class NNUNetSegModel(SegModel):
     nnunet_task: str
 
-    def init_predictor(self, model_dir: Path, fold: int = 0, device: str = 'cuda'):
+    def init_predictor(self, model_dir: Path, fold: int = 0, device: str = "cuda"):
         from uroseg.nnunet.helpers import _init_predictor
+
         return _init_predictor(model_dir, fold=fold, device=device)
 
     def predict_image(self, predictor, img: Image) -> Image:
         """Pure inference on img (canonical 1mm). Returns seg in 1mm canonical space."""
         from uroseg.nnunet.helpers import _run_inference
+
         seg_array = _run_inference(predictor, img)
         return Image(data=seg_array, affine=img.affine, header=img.header)

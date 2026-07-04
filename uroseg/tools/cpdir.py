@@ -36,45 +36,76 @@ def cpdir_dir(
     keep_structure: bool = True,
     n_jobs: int = 1,
 ) -> None:
-    pairs = build_pairs(img_dir, output_dir, out_suffix, out_prefix, overwrite,
-                        suffix=img_suffix, prefix=img_prefix, keep_structure=keep_structure)
+    pairs = build_pairs(
+        img_dir,
+        output_dir,
+        out_suffix,
+        out_prefix,
+        overwrite,
+        suffix=img_suffix,
+        prefix=img_prefix,
+        keep_structure=keep_structure,
+    )
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
         functools.partial(cpdir_file, overwrite=overwrite),
-        in_paths, out_paths,
+        in_paths,
+        out_paths,
         max_workers=n_jobs,
         disable=False,
-        desc='uroseg cpdir',
+        desc="uroseg cpdir",
     )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description='Copy NIfTI files from one folder to another with optional renaming.'
+        description="Copy NIfTI files from one folder to another with optional renaming."
     )
-    parser.add_argument('--img', '-i', required=True, help='Input file or folder')
-    parser.add_argument('--out', '-o', required=True, help='Output folder')
-    parser.add_argument('--out-suffix', default='', help='Output filename suffix (default: none)')
-    parser.add_argument('--out-prefix', default='', help='Output filename prefix (default: none)')
-    parser.add_argument('--img-suffix', default='',
-                        help='Only process images whose stem ends with this suffix')
-    parser.add_argument('--img-prefix', default='',
-                        help='Only process images whose stem starts with this prefix')
+    parser.add_argument("--img", "-i", required=True, help="Input file or folder")
+    parser.add_argument("--out", "-o", required=True, help="Output folder")
+    parser.add_argument(
+        "--out-suffix", default="", help="Output filename suffix (default: none)"
+    )
+    parser.add_argument(
+        "--out-prefix", default="", help="Output filename prefix (default: none)"
+    )
+    parser.add_argument(
+        "--img-suffix",
+        default="",
+        help="Only process images whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--img-prefix",
+        default="",
+        help="Only process images whose stem starts with this prefix",
+    )
     add_common_args(parser)
-    parser.add_argument('--flat', action='store_true',
-                        help='Write outputs flat into output dir; '
-                             'by default subdirectory structure is preserved')
+    parser.add_argument(
+        "--flat",
+        action="store_true",
+        help="Write outputs flat into output dir; "
+        "by default subdirectory structure is preserved",
+    )
     args = parser.parse_args()
 
-    pairs = build_pairs(args.img, args.out, args.out_suffix, args.out_prefix, args.overwrite,
-                        suffix=args.img_suffix, prefix=args.img_prefix, keep_structure=not args.flat)
+    pairs = build_pairs(
+        args.img,
+        args.out,
+        args.out_suffix,
+        args.out_prefix,
+        args.overwrite,
+        suffix=args.img_suffix,
+        prefix=args.img_prefix,
+        keep_structure=not args.flat,
+    )
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
         functools.partial(cpdir_file, overwrite=args.overwrite),
-        in_paths, out_paths,
+        in_paths,
+        out_paths,
         max_workers=args.max_workers,
         disable=args.quiet,
-        desc='uroseg cpdir',
+        desc="uroseg cpdir",
     )

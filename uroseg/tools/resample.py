@@ -45,49 +45,85 @@ def resample_dir(
     keep_structure: bool = True,
     n_jobs: int = 1,
 ) -> None:
-    pairs = build_pairs(img_dir, output_dir, out_suffix, out_prefix, overwrite,
-                        suffix=img_suffix, prefix=img_prefix, keep_structure=keep_structure)
+    pairs = build_pairs(
+        img_dir,
+        output_dir,
+        out_suffix,
+        out_prefix,
+        overwrite,
+        suffix=img_suffix,
+        prefix=img_prefix,
+        keep_structure=keep_structure,
+    )
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
         functools.partial(resample_file, mm=mm, overwrite=overwrite),
-        in_paths, out_paths,
+        in_paths,
+        out_paths,
         max_workers=n_jobs,
         disable=False,
-        desc='uroseg resample',
+        desc="uroseg resample",
     )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Resample image to target voxel spacing.')
-    parser.add_argument('--img', '-i', required=True, help='Input image file or folder')
-    parser.add_argument('--out', '-o', required=True, help='Output file or folder')
-    parser.add_argument('--mm', '-m', nargs='+', type=float, default=[1.0],
-                        metavar='MM',
-                        help='Target voxel size in mm. One value for isotropic (default: 1), '
-                             'or three values for X Y Z.')
-    parser.add_argument('--spacing', nargs='+', type=float, dest='mm',
-                        help=argparse.SUPPRESS)  # backwards compat alias
-    parser.add_argument('--out-suffix', default='', help='Output filename suffix')
-    parser.add_argument('--out-prefix', default='', help='Output filename prefix')
-    parser.add_argument('--img-suffix', default='',
-                        help='Only process images whose stem ends with this suffix')
-    parser.add_argument('--img-prefix', default='',
-                        help='Only process images whose stem starts with this prefix')
+    parser = argparse.ArgumentParser(
+        description="Resample image to target voxel spacing."
+    )
+    parser.add_argument("--img", "-i", required=True, help="Input image file or folder")
+    parser.add_argument("--out", "-o", required=True, help="Output file or folder")
+    parser.add_argument(
+        "--mm",
+        "-m",
+        nargs="+",
+        type=float,
+        default=[1.0],
+        metavar="MM",
+        help="Target voxel size in mm. One value for isotropic (default: 1), "
+        "or three values for X Y Z.",
+    )
+    parser.add_argument(
+        "--spacing", nargs="+", type=float, dest="mm", help=argparse.SUPPRESS
+    )  # backwards compat alias
+    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
+    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
+    parser.add_argument(
+        "--img-suffix",
+        default="",
+        help="Only process images whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--img-prefix",
+        default="",
+        help="Only process images whose stem starts with this prefix",
+    )
     add_common_args(parser)
-    parser.add_argument('--flat', action='store_true',
-                        help='Write outputs flat into output dir; '
-                             'by default subdirectory structure is preserved')
+    parser.add_argument(
+        "--flat",
+        action="store_true",
+        help="Write outputs flat into output dir; "
+        "by default subdirectory structure is preserved",
+    )
     args = parser.parse_args()
 
-    pairs = build_pairs(args.img, args.out, args.out_suffix, args.out_prefix, args.overwrite,
-                        suffix=args.img_suffix, prefix=args.img_prefix, keep_structure=not args.flat)
+    pairs = build_pairs(
+        args.img,
+        args.out,
+        args.out_suffix,
+        args.out_prefix,
+        args.overwrite,
+        suffix=args.img_suffix,
+        prefix=args.img_prefix,
+        keep_structure=not args.flat,
+    )
     in_paths = [p[0] for p in pairs]
     out_paths = [p[1] for p in pairs]
     process_map(
         functools.partial(resample_file, mm=args.mm, overwrite=args.overwrite),
-        in_paths, out_paths,
+        in_paths,
+        out_paths,
         max_workers=args.max_workers,
         disable=args.quiet,
-        desc='uroseg resample',
+        desc="uroseg resample",
     )

@@ -24,18 +24,20 @@ def setup_env(data_dir: Path) -> None:
 @contextlib.contextmanager
 def _suppress_nnunet():
     """Silence nnunet env-var warnings, per-case prints, and Python warnings."""
-    env_keys = ('nnUNet_raw', 'nnUNet_preprocessed', 'nnUNet_results')
+    env_keys = ("nnUNet_raw", "nnUNet_preprocessed", "nnUNet_results")
     saved = {}
     for k in env_keys:
         saved[k] = os.environ.get(k)
         if k not in os.environ:
-            os.environ[k] = ''
+            os.environ[k] = ""
     buf = io.StringIO()
     try:
-        with warnings.catch_warnings(), \
-             contextlib.redirect_stdout(buf), \
-             contextlib.redirect_stderr(buf):
-            warnings.simplefilter('ignore')
+        with (
+            warnings.catch_warnings(),
+            contextlib.redirect_stdout(buf),
+            contextlib.redirect_stderr(buf),
+        ):
+            warnings.simplefilter("ignore")
             yield
     finally:
         for k, v in saved.items():
@@ -45,18 +47,19 @@ def _suppress_nnunet():
                 os.environ[k] = v
 
 
-def _init_predictor(model_dir: Path, fold: int = 0, device: str = 'cuda'):
+def _init_predictor(model_dir: Path, fold: int = 0, device: str = "cuda"):
     """Create and initialize an nnUNetPredictor (suppresses nnunet output)."""
     import torch
 
-    if device == 'cuda' and not torch.cuda.is_available():
-        device = 'cpu'
-    elif device == 'mps' and not torch.backends.mps.is_available():
-        device = 'cpu'
+    if device == "cuda" and not torch.cuda.is_available():
+        device = "cpu"
+    elif device == "mps" and not torch.backends.mps.is_available():
+        device = "cpu"
 
     fold_dir, checkpoint_name = _resolve_fold_dir(model_dir, fold)
     with _suppress_nnunet():
         from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
+
         predictor = nnUNetPredictor(
             tile_step_size=0.5,
             use_gaussian=True,
@@ -75,28 +78,34 @@ def _init_predictor(model_dir: Path, fold: int = 0, device: str = 'cuda'):
     return predictor
 
 
-def _run_inference(predictor, img: Image) -> 'np.ndarray':
+def _run_inference(predictor, img: Image) -> "np.ndarray":
     """Run predict_single_npy_array on img (already 1mm canonical). Suppresses output."""
     import numpy as np
+
     spacing = tuple(float(s) for s in img.header.get_zooms()[:3])
     # nnunet (SimpleITK) expects [C, z, y, x]; nibabel canonical is [x, y, z] — transpose
     data = np.ascontiguousarray(np.transpose(img.data, (2, 1, 0)))
     input_array = data[np.newaxis].astype(np.float32)
     with _suppress_nnunet():
-        seg_array = predictor.predict_single_npy_array(input_array, {'spacing': spacing})
+        seg_array = predictor.predict_single_npy_array(
+            input_array, {"spacing": spacing}
+        )
     # transpose result back from [z, y, x] to nibabel [x, y, z]
     return np.ascontiguousarray(np.transpose(seg_array, (2, 1, 0)))
 
 
 def extract_dataset_id(nnunet_task: str) -> int:
-    match = re.match(r'Dataset(\d+)_', nnunet_task)
+    match = re.match(r"Dataset(\d+)_", nnunet_task)
     if not match:
-        raise ValueError(f"Invalid nnunet_task format: {nnunet_task!r} — expected 'DatasetNNN_Name'")
+        raise ValueError(
+            f"Invalid nnunet_task format: {nnunet_task!r} — expected 'DatasetNNN_Name'"
+        )
     return int(match.group(1))
 
 
 def generate_dataset_json(model: SegModel, images_tr: Path) -> dict:
     from uroseg.utils.utils import normalize_labels
+
     labels = normalize_labels(model.labels)
 
     all_values: set[int] = set()
@@ -121,20 +130,19 @@ def generate_dataset_json(model: SegModel, images_tr: Path) -> dict:
 
 def _resolve_fold_dir(model_dir: Path, fold: int) -> tuple[Path, str]:
     """Return (trainer_dir, checkpoint_name) for the given fold."""
-    fold_matches = sorted(model_dir.glob(f'**/fold_{fold}'))
+    fold_matches = sorted(model_dir.glob(f"**/fold_{fold}"))
     trainer_dir = fold_matches[0].parent if fold_matches else model_dir
-    for name in ('checkpoint_best.pth', 'checkpoint_final.pth'):
-        if (trainer_dir / f'fold_{fold}' / name).exists():
+    for name in ("checkpoint_best.pth", "checkpoint_final.pth"):
+        if (trainer_dir / f"fold_{fold}" / name).exists():
             return trainer_dir, name
-    return trainer_dir, 'checkpoint_best.pth'
-
+    return trainer_dir, "checkpoint_best.pth"
 
 
 def run_predict_array(
     model_dir: Path,
     img: Image,
     fold: int = 0,
-    device: str = 'cuda',
+    device: str = "cuda",
 ) -> Image:
     """Run nnunet inference on an in-memory Image. Returns seg Image in same space as input."""
     predictor = _init_predictor(model_dir, fold=fold, device=device)

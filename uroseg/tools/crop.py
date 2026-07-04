@@ -58,43 +58,67 @@ def crop_dir(
     triples = [
         (i, s, build_output_path(i, out, out_prefix, out_suffix, base_dir))
         for i, s in zip(imgs, segs)
-        if overwrite or not build_output_path(i, out, out_prefix, out_suffix, base_dir).exists()
+        if overwrite
+        or not build_output_path(i, out, out_prefix, out_suffix, base_dir).exists()
     ]
     img_paths = [t[0] for t in triples]
     seg_paths = [t[1] for t in triples]
     out_paths = [t[2] for t in triples]
     process_map(
         functools.partial(crop_file, margin=margin, overwrite=overwrite),
-        img_paths, seg_paths, out_paths,
+        img_paths,
+        seg_paths,
+        out_paths,
         max_workers=n_jobs,
         disable=False,
-        desc='uroseg crop',
+        desc="uroseg crop",
     )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description='Crop image to the bounding box of a segmentation.'
+        description="Crop image to the bounding box of a segmentation."
     )
-    parser.add_argument('--img', '-i', required=True, help='Input image file or folder')
-    parser.add_argument('--seg', '-s', required=True, help='Input seg file or folder')
-    parser.add_argument('--out', '-o', required=True, help='Output folder')
-    parser.add_argument('--out-suffix', default='', help='Output filename suffix')
-    parser.add_argument('--out-prefix', default='', help='Output filename prefix')
-    parser.add_argument('--img-suffix', default='',
-                        help='Only process images whose stem ends with this suffix')
-    parser.add_argument('--img-prefix', default='',
-                        help='Only process images whose stem starts with this prefix')
-    parser.add_argument('--seg-suffix', default='',
-                        help='Only process segs whose stem ends with this suffix')
-    parser.add_argument('--seg-prefix', default='',
-                        help='Only process segs whose stem starts with this prefix')
-    parser.add_argument('--margin', '-m', type=int, default=0, metavar='N',
-                        help='Voxels of margin to add around bounding box (default: 0)')
+    parser.add_argument("--img", "-i", required=True, help="Input image file or folder")
+    parser.add_argument("--seg", "-s", required=True, help="Input seg file or folder")
+    parser.add_argument("--out", "-o", required=True, help="Output folder")
+    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
+    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
+    parser.add_argument(
+        "--img-suffix",
+        default="",
+        help="Only process images whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--img-prefix",
+        default="",
+        help="Only process images whose stem starts with this prefix",
+    )
+    parser.add_argument(
+        "--seg-suffix",
+        default="",
+        help="Only process segs whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--seg-prefix",
+        default="",
+        help="Only process segs whose stem starts with this prefix",
+    )
+    parser.add_argument(
+        "--margin",
+        "-m",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Voxels of margin to add around bounding box (default: 0)",
+    )
     add_common_args(parser)
-    parser.add_argument('--flat', action='store_true',
-                        help='Write outputs flat into output dir; '
-                             'by default subdirectory structure is preserved')
+    parser.add_argument(
+        "--flat",
+        action="store_true",
+        help="Write outputs flat into output dir; "
+        "by default subdirectory structure is preserved",
+    )
     args = parser.parse_args()
 
     imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)
@@ -107,18 +131,26 @@ def main() -> None:
     base_dir = Path(args.img) if not args.flat and Path(args.img).is_dir() else None
     out_dir = Path(args.out)
     triples = [
-        (img, seg, build_output_path(img, out_dir, args.out_prefix, args.out_suffix, base_dir))
+        (
+            img,
+            seg,
+            build_output_path(img, out_dir, args.out_prefix, args.out_suffix, base_dir),
+        )
         for img, seg in zip(imgs, segs)
         if args.overwrite
-        or not build_output_path(img, out_dir, args.out_prefix, args.out_suffix, base_dir).exists()
+        or not build_output_path(
+            img, out_dir, args.out_prefix, args.out_suffix, base_dir
+        ).exists()
     ]
     img_paths = [t[0] for t in triples]
     seg_paths = [t[1] for t in triples]
     out_paths = [t[2] for t in triples]
     process_map(
         functools.partial(crop_file, margin=args.margin, overwrite=args.overwrite),
-        img_paths, seg_paths, out_paths,
+        img_paths,
+        seg_paths,
+        out_paths,
         max_workers=args.max_workers,
         disable=args.quiet,
-        desc='uroseg crop',
+        desc="uroseg crop",
     )

@@ -1,8 +1,7 @@
 from __future__ import annotations
 import json
 import os
-from pathlib import Path
-from unittest.mock import patch, call, MagicMock
+from unittest.mock import patch, MagicMock
 import numpy as np
 import nibabel as nib
 import pytest
@@ -13,18 +12,21 @@ def _stub_nnunetv2(monkeypatch):
     """nnunetv2 is not installed in the dev environment; stub it so
     auglab.add_trainer can be imported without ModuleNotFoundError."""
     import sys
+
     monkeypatch.setitem(sys.modules, "nnunetv2", MagicMock())
 
 
 @pytest.fixture
 def prostate_model():
     from uroseg.models.prostate import Prostate
+
     return Prostate()
 
 
 @pytest.fixture
 def bladder_model():
     from uroseg.models.bladder import Bladder
+
     return Bladder()
 
 
@@ -40,20 +42,24 @@ def images_tr_dir(tmp_path):
 
 # ── normalize_labels ─────────────────────────────────────────────────────────
 
+
 def test_normalize_labels_canonical_passthrough():
     from uroseg.utils.utils import normalize_labels
+
     inp = {"background": 0, "disc": [1, 2, 3], "disc_C2_C3": 2}
     assert normalize_labels(inp) == inp
 
 
 def test_normalize_labels_old_int_key_format():
     from uroseg.utils.utils import normalize_labels
+
     result = normalize_labels({"0": "background", "1": "prostate", "2": "pz"})
     assert result == {"background": 0, "prostate": 1, "pz": 2}
 
 
 def test_normalize_labels_comma_key():
     from uroseg.utils.utils import normalize_labels
+
     result = normalize_labels({"1,2,3": "prostate", "2": "pz"})
     assert result["prostate"] == [1, 2, 3]
     assert result["pz"] == 2
@@ -61,6 +67,7 @@ def test_normalize_labels_comma_key():
 
 def test_normalize_labels_range_key():
     from uroseg.utils.utils import normalize_labels
+
     result = normalize_labels({"1-4": "disc", "2": "C2_C3"})
     assert result["disc"] == [1, 2, 3, 4]
     assert result["C2_C3"] == 2
@@ -68,11 +75,14 @@ def test_normalize_labels_range_key():
 
 def test_normalize_labels_mixed_formats():
     from uroseg.utils.utils import normalize_labels
-    result = normalize_labels({
-        "background": 0,
-        "prostate": [1, 2, 3, 4],
-        "prostate_pz": 2,
-    })
+
+    result = normalize_labels(
+        {
+            "background": 0,
+            "prostate": [1, 2, 3, 4],
+            "prostate_pz": 2,
+        }
+    )
     assert result["background"] == 0
     assert result["prostate"] == [1, 2, 3, 4]
     assert result["prostate_pz"] == 2
@@ -80,8 +90,10 @@ def test_normalize_labels_mixed_formats():
 
 # ── extract_dataset_id ────────────────────────────────────────────────────────
 
+
 def test_extract_dataset_id_parses_correctly():
     from uroseg.nnunet.helpers import extract_dataset_id
+
     assert extract_dataset_id("Dataset001_Prostate") == 1
     assert extract_dataset_id("Dataset010_Bladder") == 10
     assert extract_dataset_id("Dataset123_Kidney") == 123
@@ -89,14 +101,17 @@ def test_extract_dataset_id_parses_correctly():
 
 def test_extract_dataset_id_raises_on_bad_format():
     from uroseg.nnunet.helpers import extract_dataset_id
+
     with pytest.raises(ValueError, match="Invalid nnunet_task"):
         extract_dataset_id("ProstateBadName")
 
 
 # ── generate_dataset_json ─────────────────────────────────────────────────────
 
+
 def test_generate_dataset_json_simple(bladder_model, images_tr_dir):
     from uroseg.nnunet.helpers import generate_dataset_json
+
     result = generate_dataset_json(bladder_model, images_tr_dir)
     assert result["channel_names"] == {"0": "MRI"}
     assert result["labels"] == {"background": 0, "bladder": 1}
@@ -107,6 +122,7 @@ def test_generate_dataset_json_simple(bladder_model, images_tr_dir):
 
 def test_generate_dataset_json_with_regions(prostate_model, images_tr_dir):
     from uroseg.nnunet.helpers import generate_dataset_json
+
     result = generate_dataset_json(prostate_model, images_tr_dir)
     assert result["regions_class_order"] == [1, 2, 3]
     assert result["channel_names"] == {"0": "MRI"}
@@ -114,16 +130,21 @@ def test_generate_dataset_json_with_regions(prostate_model, images_tr_dir):
 
 # ── setup_nnunet_env ──────────────────────────────────────────────────────────
 
+
 def test_setup_nnunet_env_sets_vars(tmp_path):
     from uroseg.nnunet.helpers import setup_env
+
     setup_env(tmp_path)
     assert os.environ["nnUNet_raw"] == str(tmp_path / "nnUNet" / "raw")
-    assert os.environ["nnUNet_preprocessed"] == str(tmp_path / "nnUNet" / "preprocessed")
+    assert os.environ["nnUNet_preprocessed"] == str(
+        tmp_path / "nnUNet" / "preprocessed"
+    )
     assert os.environ["nnUNet_results"] == str(tmp_path / "nnUNet" / "results")
     assert os.environ["nnUNet_exports"] == str(tmp_path / "nnUNet" / "exports")
 
 
 # ── main() integration — subprocess mocked ───────────────────────────────────
+
 
 def test_train_generates_dataset_json(tmp_path):
     from uroseg.nnunet.train import main
@@ -135,7 +156,9 @@ def test_train_generates_dataset_json(tmp_path):
     images_tr.mkdir(parents=True)
     for i in range(2):
         data = np.zeros((10, 10, 10), dtype=np.int16)
-        nib.save(nib.Nifti1Image(data, np.eye(4)), images_tr / f"case_{i:03d}_0000.nii.gz")
+        nib.save(
+            nib.Nifti1Image(data, np.eye(4)), images_tr / f"case_{i:03d}_0000.nii.gz"
+        )
 
     # Also create preprocessed dir so plan_and_preprocess is skipped
     preprocessed_dir = tmp_path / "nnUNet" / "preprocessed" / "Dataset001_Prostate"
@@ -153,18 +176,28 @@ def test_train_generates_dataset_json(tmp_path):
     mock_module.NNUNET_TASK = "Dataset001_Prostate"
     mock_module.MODEL = ProstateSubModel()
 
-    with patch("auglab.add_trainer.add_trainer"), \
-         patch("uroseg.nnunet.train.subprocess.run") as mock_run, \
-         patch("uroseg.utils.utils.load_model_module") as mock_load_module:
-
+    with (
+        patch("auglab.add_trainer.add_trainer"),
+        patch("uroseg.nnunet.train.subprocess.run") as mock_run,
+        patch("uroseg.utils.utils.load_model_module") as mock_load_module,
+    ):
         mock_load_module.return_value = mock_module
         mock_run.return_value = None
 
         import sys
-        with patch.object(sys, "argv", [
-            "uroseg", "prostate", "--fold", "0",
-            "--training-dir", str(tmp_path),
-        ]):
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "uroseg",
+                "prostate",
+                "--fold",
+                "0",
+                "--training-dir",
+                str(tmp_path),
+            ],
+        ):
             main()
 
     dataset_json_path = raw_dir / "dataset.json"
@@ -195,18 +228,28 @@ def test_train_calls_nnunet_train(tmp_path):
     mock_module.NNUNET_TASK = "Dataset010_Bladder"
     mock_module.MODEL = Bladder()
 
-    with patch("auglab.add_trainer.add_trainer"), \
-         patch("uroseg.nnunet.train.subprocess.run") as mock_run, \
-         patch("uroseg.utils.utils.load_model_module") as mock_load_module:
-
+    with (
+        patch("auglab.add_trainer.add_trainer"),
+        patch("uroseg.nnunet.train.subprocess.run") as mock_run,
+        patch("uroseg.utils.utils.load_model_module") as mock_load_module,
+    ):
         mock_load_module.return_value = mock_module
         mock_run.return_value = None
 
         import sys
-        with patch.object(sys, "argv", [
-            "uroseg", "bladder", "--fold", "0",
-            "--training-dir", str(tmp_path),
-        ]):
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "uroseg",
+                "bladder",
+                "--fold",
+                "0",
+                "--training-dir",
+                str(tmp_path),
+            ],
+        ):
             main()
 
     # nnUNetv2_train must have been called
@@ -216,7 +259,7 @@ def test_train_calls_nnunet_train(tmp_path):
     train_cmd = train_calls[0]
     assert "10" in train_cmd  # dataset_id
     assert "3d_fullres" in train_cmd
-    assert "0" in train_cmd   # fold
+    assert "0" in train_cmd  # fold
     assert "nnUNetTrainerDAExtGPU" in train_cmd
 
 
@@ -243,18 +286,28 @@ def test_train_skips_preprocess_if_done(tmp_path):
     mock_module.NNUNET_TASK = "Dataset010_Bladder"
     mock_module.MODEL = Bladder()
 
-    with patch("auglab.add_trainer.add_trainer"), \
-         patch("uroseg.nnunet.train.subprocess.run") as mock_run, \
-         patch("uroseg.utils.utils.load_model_module") as mock_load_module:
-
+    with (
+        patch("auglab.add_trainer.add_trainer"),
+        patch("uroseg.nnunet.train.subprocess.run") as mock_run,
+        patch("uroseg.utils.utils.load_model_module") as mock_load_module,
+    ):
         mock_load_module.return_value = mock_module
         mock_run.return_value = None
 
         import sys
-        with patch.object(sys, "argv", [
-            "uroseg", "bladder", "--fold", "0",
-            "--training-dir", str(tmp_path),
-        ]):
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "uroseg",
+                "bladder",
+                "--fold",
+                "0",
+                "--training-dir",
+                str(tmp_path),
+            ],
+        ):
             main()
 
     called_cmds = [c[0][0] for c in mock_run.call_args_list]
@@ -283,25 +336,38 @@ def test_train_sets_auglab_config_env(tmp_path):
 
     def capture_run(cmd, **kwargs):
         if cmd[0] == "nnUNetv2_train":
-            captured_env["AUGLAB_PARAMS_GPU_JSON"] = os.environ.get("AUGLAB_PARAMS_GPU_JSON")
+            captured_env["AUGLAB_PARAMS_GPU_JSON"] = os.environ.get(
+                "AUGLAB_PARAMS_GPU_JSON"
+            )
 
     # Create a mock module
     mock_module = MagicMock()
     mock_module.NNUNET_TASK = "Dataset010_Bladder"
     mock_module.MODEL = Bladder()
 
-    with patch("auglab.add_trainer.add_trainer"), \
-         patch("uroseg.nnunet.train.subprocess.run", side_effect=capture_run), \
-         patch("uroseg.utils.utils.load_model_module") as mock_load_module:
-
+    with (
+        patch("auglab.add_trainer.add_trainer"),
+        patch("uroseg.nnunet.train.subprocess.run", side_effect=capture_run),
+        patch("uroseg.utils.utils.load_model_module") as mock_load_module,
+    ):
         mock_load_module.return_value = mock_module
 
         import sys
-        with patch.object(sys, "argv", [
-            "uroseg", "bladder", "--fold", "0",
-            "--training-dir", str(tmp_path),
-            "--auglab-config", str(auglab_cfg),
-        ]):
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "uroseg",
+                "bladder",
+                "--fold",
+                "0",
+                "--training-dir",
+                str(tmp_path),
+                "--auglab-config",
+                str(auglab_cfg),
+            ],
+        ):
             main()
 
     assert captured_env.get("AUGLAB_PARAMS_GPU_JSON") == str(auglab_cfg)
@@ -320,50 +386,69 @@ def test_train_fails_when_no_images_tr(tmp_path):
         mock_load_module.return_value = mock_module
 
         import sys
-        with patch.object(sys, "argv", [
-            "uroseg", "bladder", "--fold", "0",
-            "--training-dir", str(tmp_path),
-        ]):
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "uroseg",
+                "bladder",
+                "--fold",
+                "0",
+                "--training-dir",
+                str(tmp_path),
+            ],
+        ):
             with pytest.raises((FileNotFoundError, SystemExit)):
                 main()
 
 
 def test_train_cli_help():
-    import subprocess, sys
+    import subprocess
+    import sys
+
     result = subprocess.run(
-        [sys.executable, '-m', 'uroseg.cli', 'train', 'nnunet', '--help'],
-        capture_output=True, text=True
+        [sys.executable, "-m", "uroseg.cli", "train", "nnunet", "--help"],
+        capture_output=True,
+        text=True,
     )
     assert result.returncode == 0
-    assert 'organ' in result.stdout
-    assert '--fold' in result.stdout
-    assert '--auglab-config' in result.stdout
+    assert "organ" in result.stdout
+    assert "--fold" in result.stdout
+    assert "--auglab-config" in result.stdout
 
 
 # ── nnunet.helpers tests ────────────────────────────────────────────────────
 
+
 def test_helpers_setup_env_sets_vars(tmp_path):
     from uroseg.nnunet.helpers import setup_env
+
     setup_env(tmp_path)
     assert os.environ["nnUNet_raw"] == str(tmp_path / "nnUNet" / "raw")
-    assert os.environ["nnUNet_preprocessed"] == str(tmp_path / "nnUNet" / "preprocessed")
+    assert os.environ["nnUNet_preprocessed"] == str(
+        tmp_path / "nnUNet" / "preprocessed"
+    )
     assert os.environ["nnUNet_results"] == str(tmp_path / "nnUNet" / "results")
     assert os.environ["nnUNet_exports"] == str(tmp_path / "nnUNet" / "exports")
 
 
 def test_helpers_extract_dataset_id():
     from uroseg.nnunet.helpers import extract_dataset_id
+
     assert extract_dataset_id("Dataset101_Prostate") == 101
     assert extract_dataset_id("Dataset010_Bladder") == 10
 
 
 def test_helpers_extract_dataset_id_bad_format():
     from uroseg.nnunet.helpers import extract_dataset_id
+
     with pytest.raises(ValueError):
         extract_dataset_id("BadName")
 
 
 # ── new --training-dir/-d tests ───────────────────────────────────────────────
+
 
 def test_train_nnunet_main_accepts_training_dir(tmp_path):
     """--training-dir/-d sets the raw data location; separate from --data-dir."""
@@ -373,46 +458,67 @@ def test_train_nnunet_main_accepts_training_dir(tmp_path):
     import sys
 
     class FakeModel(NNUNetSegModel):
-        name = 'bladder'; description = ''; weights_url = ''; labels = {'background': 0, 'bladder': 1}
-        nnunet_task = 'Dataset010_Bladder'
+        name = "bladder"
+        description = ""
+        weights_url = ""
+        labels = {"background": 0, "bladder": 1}
+        nnunet_task = "Dataset010_Bladder"
 
-    training_dir = tmp_path / 'train'
-    raw_dir = training_dir / 'nnUNet' / 'raw' / 'Dataset010_Bladder'
-    (raw_dir / 'imagesTr').mkdir(parents=True)
-    import nibabel as nib, numpy as np
-    nib.save(nib.Nifti1Image(np.zeros((5,5,5), dtype=np.int16), np.eye(4)),
-             raw_dir / 'imagesTr' / 'case_000_0000.nii.gz')
+    training_dir = tmp_path / "train"
+    raw_dir = training_dir / "nnUNet" / "raw" / "Dataset010_Bladder"
+    (raw_dir / "imagesTr").mkdir(parents=True)
+    import nibabel as nib
+    import numpy as np
 
-    with patch('uroseg.nnunet.train.subprocess.run'), \
-         patch('auglab.add_trainer.add_trainer'), \
-         patch('uroseg.utils.utils.load_model_module') as mock_load:
-        mock_load.return_value = MagicMock(MODEL=FakeModel(), NNUNET_TASK='Dataset010_Bladder')
-        with patch.object(sys, 'argv', ['uroseg', 'bladder', '-d', str(training_dir)]):
+    nib.save(
+        nib.Nifti1Image(np.zeros((5, 5, 5), dtype=np.int16), np.eye(4)),
+        raw_dir / "imagesTr" / "case_000_0000.nii.gz",
+    )
+
+    with (
+        patch("uroseg.nnunet.train.subprocess.run"),
+        patch("auglab.add_trainer.add_trainer"),
+        patch("uroseg.utils.utils.load_model_module") as mock_load,
+    ):
+        mock_load.return_value = MagicMock(
+            MODEL=FakeModel(), NNUNET_TASK="Dataset010_Bladder"
+        )
+        with patch.object(sys, "argv", ["uroseg", "bladder", "-d", str(training_dir)]):
             main()
 
 
 def test_train_nnunet_default_training_dir_is_cwd(tmp_path, monkeypatch):
     """Default --training-dir is current working directory."""
-    import os
     from uroseg.nnunet.train import main
     from uroseg.models.base import NNUNetSegModel
     from unittest.mock import patch, MagicMock
     import sys
 
     class FakeModel(NNUNetSegModel):
-        name = 'bladder'; description = ''; weights_url = ''; labels = {'background': 0, 'bladder': 1}
-        nnunet_task = 'Dataset010_Bladder'
+        name = "bladder"
+        description = ""
+        weights_url = ""
+        labels = {"background": 0, "bladder": 1}
+        nnunet_task = "Dataset010_Bladder"
 
     monkeypatch.chdir(tmp_path)
-    raw_dir = tmp_path / 'nnUNet' / 'raw' / 'Dataset010_Bladder'
-    (raw_dir / 'imagesTr').mkdir(parents=True)
-    import nibabel as nib, numpy as np
-    nib.save(nib.Nifti1Image(np.zeros((5,5,5), dtype=np.int16), np.eye(4)),
-             raw_dir / 'imagesTr' / 'case_000_0000.nii.gz')
+    raw_dir = tmp_path / "nnUNet" / "raw" / "Dataset010_Bladder"
+    (raw_dir / "imagesTr").mkdir(parents=True)
+    import nibabel as nib
+    import numpy as np
 
-    with patch('uroseg.nnunet.train.subprocess.run'), \
-         patch('auglab.add_trainer.add_trainer'), \
-         patch('uroseg.utils.utils.load_model_module') as mock_load:
-        mock_load.return_value = MagicMock(MODEL=FakeModel(), NNUNET_TASK='Dataset010_Bladder')
-        with patch.object(sys, 'argv', ['uroseg', 'bladder']):
+    nib.save(
+        nib.Nifti1Image(np.zeros((5, 5, 5), dtype=np.int16), np.eye(4)),
+        raw_dir / "imagesTr" / "case_000_0000.nii.gz",
+    )
+
+    with (
+        patch("uroseg.nnunet.train.subprocess.run"),
+        patch("auglab.add_trainer.add_trainer"),
+        patch("uroseg.utils.utils.load_model_module") as mock_load,
+    ):
+        mock_load.return_value = MagicMock(
+            MODEL=FakeModel(), NNUNET_TASK="Dataset010_Bladder"
+        )
+        with patch.object(sys, "argv", ["uroseg", "bladder"]):
             main()
