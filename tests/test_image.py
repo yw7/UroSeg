@@ -149,6 +149,23 @@ def test_load_nhdr(tmp_path):
     np.testing.assert_array_equal(img.data, data.transpose(2, 1, 0))
 
 
+def test_load_2d_nrrd(tmp_path):
+    """A genuinely 2D source (unlike DICOM, which GDCM always reports as 3D)
+    exercises Image.load's ndim==2 padding branch."""
+    data = np.arange(3 * 4).reshape(3, 4).astype(np.int16)  # (y, x)
+    img_sitk = sitk.GetImageFromArray(data)
+    img_sitk.SetSpacing((0.5, 0.6))
+    img_sitk.SetOrigin((1.0, 2.0))
+    path = tmp_path / "flat.nrrd"
+    sitk.WriteImage(img_sitk, str(path))
+
+    img = Image.load(path)
+    assert img.data.shape == (4, 3, 1)  # (x, y, z=1)
+    np.testing.assert_array_equal(img.data[:, :, 0], data.transpose(1, 0))
+    assert img.header.get_zooms() == pytest.approx((0.5, 0.6, 1.0))
+    assert img.affine[:3, 3] == pytest.approx((-1.0, -2.0, 0.0))
+
+
 def test_load_dcm_single_file(tmp_path):
     """A single classic DICOM slice still reads back as a 3D SimpleITK image
     (depth 1) — GDCM always reports 3 dimensions for DICOM files."""

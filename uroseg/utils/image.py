@@ -7,6 +7,7 @@ import nibabel.processing as nibp
 
 _NIBABEL_EXTS = (".nii.gz", ".nii", ".mgz", ".mgh")
 _SITK_EXTS = (".nrrd", ".nhdr", ".dcm")
+_LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])
 
 
 class Image:
@@ -119,7 +120,7 @@ def _sitk_to_image(sitk_img) -> Image:
     affine_lps = np.eye(4)
     affine_lps[:3, :3] = direction @ np.diag(spacing)
     affine_lps[:3, 3] = origin
-    affine = np.diag([-1.0, -1.0, 1.0, 1.0]) @ affine_lps
+    affine = _LPS_TO_RAS @ affine_lps
 
     header = nib.Nifti1Header()
     header.set_data_shape(data.shape)

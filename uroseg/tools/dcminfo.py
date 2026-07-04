@@ -27,6 +27,7 @@ _TAGS = [
     "PatientPosition",
     "BodyPartExamined",
 ]
+_CSV_FIELDNAMES = ["FilePath", *_TAGS]
 
 
 def dcminfo(ds) -> dict[str, str]:
@@ -69,7 +70,7 @@ def dcminfo_dir(
     ]
 
     output_csv.parent.mkdir(parents=True, exist_ok=True)
-    write_csv(rows, output_csv, fieldnames=["FilePath", *_TAGS])
+    write_csv(rows, output_csv, fieldnames=_CSV_FIELDNAMES)
 
 
 def main() -> None:
@@ -102,7 +103,7 @@ def main() -> None:
             write_csv(
                 [{"FilePath": input_path.name, **tags}],
                 Path(args.out),
-                fieldnames=["FilePath", *_TAGS],
+                fieldnames=_CSV_FIELDNAMES,
             )
         else:
             for name, value in tags.items():
