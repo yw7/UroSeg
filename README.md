@@ -1,4 +1,4 @@
-# UroSeg
+# <img src="logo.svg" width="32" height="32" valign="middle" alt="UroSeg logo"/> UroSeg
 
 Automated segmentation of urological anatomy from MRI/CT.
 

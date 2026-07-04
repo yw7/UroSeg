@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="UroSeg">
+  <rect width="64" height="64" rx="14" fill="#0F766E" fill-opacity=".08"/>
+  <g transform="translate(14,3) scale(0.36)">
+    <path id="ur" d="M37 36 C41 56 40 78 41 93" stroke="#14B8A6" stroke-width="4.5" stroke-linecap="round"/>
+    <use href="#ur" transform="matrix(-1,0,0,1,100,0)"/>
+    <path id="kid" d="M30 16 C39 17 42 24 41 30 C40 33 36 33 37 36 C39 42 38 50 28 54 C18 57 11 47 11 36 C11 25 18 16 30 16 Z" fill="#0F766E"/>
+    <use href="#kid" transform="matrix(-1,0,0,1,100,0)"/>
+    <path d="M28 103 C28 93 36 88 50 88 C64 88 72 93 72 103 C73 113 68 124 58 127 C52 129 48 129 42 127 C32 124 27 113 28 103 Z" fill="#F59E0B"/>
+    <path d="M42 128 C42 126 46 126 50 126 C54 126 58 126 58 128 C60 132 59 139 54 141 C51 142 49 142 46 141 C41 139 40 132 42 128 Z" fill="#7C3AED"/>
+    <path d="M50 141 C50 147 50 151 50 155" stroke="#14B8A6" stroke-width="4.5" stroke-linecap="round"/>
+  </g>
+</svg>
