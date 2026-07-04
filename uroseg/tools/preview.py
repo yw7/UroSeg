@@ -333,6 +333,7 @@ def preview_dir(
     sliceloc_seg: bool = False,
     contour: bool = False,
     n_jobs: int = 1,
+    quiet: bool = False,
 ) -> None:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
     segs = (
@@ -367,7 +368,7 @@ def preview_dir(
         out_paths,
         seg_paths,
         max_workers=n_jobs,
-        disable=False,
+        disable=quiet,
         desc="uroseg preview",
     )
 

@@ -1209,6 +1209,16 @@ def test_preview_cli_label_text_right(img_file, seg_file, tmp_path):
     assert (out / "img_preview_sag_0.5.jpg").exists()
 
 
+def test_preview_dir_quiet_suppresses_progress_bar(img_file, seg_file, tmp_path, capsys):
+    from uroseg.tools.preview import preview_dir
+
+    out = tmp_path / "out"
+    preview_dir(img_file, out, seg_dir=seg_file, quiet=True)
+
+    assert (out / "img_sag_0.5.jpg").exists()
+    assert capsys.readouterr().err == ""
+
+
 # ── cpdir ─────────────────────────────────────────────────────────────────────
 
 
