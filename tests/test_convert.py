@@ -169,6 +169,18 @@ def test_convert_file_writes_header_only_csv_for_non_dicom(tmp_path):
     assert len(out_csv.read_text().splitlines()) == 1
 
 
+def test_convert_file_creates_csv_parent_dir(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.zeros((2, 2, 2), dtype=np.int16)
+    src = _make_nrrd(tmp_path / "scan.nrrd", data)
+    out_csv = tmp_path / "sub" / "meta.csv"
+
+    convert_file(src, tmp_path / "out", out_csv=out_csv)
+
+    assert out_csv.exists()
+
+
 def test_convert_dir_treats_series_directory_as_one_item(tmp_path):
     from uroseg.tools.convert import convert_dir
 
@@ -227,6 +239,19 @@ def test_convert_dir_combined_csv_has_provenance_and_skips_non_dicom(tmp_path):
     rows = list(csv.DictReader(out_csv.open()))
     assert len(rows) == 2  # patientA has 2 dicom slices, patientB contributes 0 rows
     assert {r["Output"] for r in rows} == {"patientA.nii.gz"}
+
+
+def test_convert_dir_creates_csv_parent_dir(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    batch = tmp_path / "batch"
+    _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    out_dir = tmp_path / "out"
+    out_csv = tmp_path / "sub" / "meta.csv"
+
+    convert_dir(batch, out_dir, out_csv=out_csv)
+
+    assert out_csv.exists()
 
 
 def test_convert_dir_skips_existing_items(tmp_path):

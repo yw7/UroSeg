@@ -299,7 +299,7 @@ def test_is_loadable_file_recognizes_sitk_ext(tmp_path):
     assert is_loadable_file(path) is True
 
 
-def test_is_loadable_file_recognizes_extensionless_dicom(tmp_path):
+def test_is_loadable_file_rejects_extensionless_dicom(tmp_path):
     from uroseg.utils.image import is_loadable_file
     from pydicom.dataset import FileDataset, FileMetaDataset
     from pydicom.uid import ExplicitVRLittleEndian, generate_uid
@@ -312,7 +312,7 @@ def test_is_loadable_file_recognizes_extensionless_dicom(tmp_path):
     ds = FileDataset(str(path), {}, file_meta=file_meta, preamble=b"\0" * 128)
     ds.save_as(str(path), enforce_file_format=True)
 
-    assert is_loadable_file(path) is True
+    assert is_loadable_file(path) is False
 
 
 def test_is_loadable_file_rejects_unsupported(tmp_path):

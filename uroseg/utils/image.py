@@ -96,11 +96,7 @@ class Image:
 def is_loadable_file(path: Path | str) -> bool:
     """True if Image.load can load this as a single file (not a directory)."""
     path = Path(path)
-    if path.name.lower().endswith(_NIBABEL_EXTS + _SITK_EXTS):
-        return True
-    from pydicom.misc import is_dicom
-
-    return is_dicom(path)
+    return path.name.lower().endswith(_NIBABEL_EXTS + _SITK_EXTS)
 
 
 def _sitk_to_image(sitk_img) -> Image:

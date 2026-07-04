@@ -65,6 +65,7 @@ def convert_file(
         img.save(output_path)
 
     if out_csv is not None:
+        Path(out_csv).parent.mkdir(parents=True, exist_ok=True)
         write_csv(
             _dicom_rows(input_path, output_path.name),
             Path(out_csv),
@@ -143,6 +144,7 @@ def convert_dir(
             for item, out in zip(items, outputs)
             for row in _dicom_rows(item, out.name)
         ]
+        Path(out_csv).parent.mkdir(parents=True, exist_ok=True)
         write_csv(rows, Path(out_csv), fieldnames=_CSV_FIELDNAMES)
 
 
