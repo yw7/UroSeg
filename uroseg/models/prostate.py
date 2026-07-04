@@ -14,6 +14,7 @@ class Prostate(NNUNetSegModel):
     }
     nnunet_task = "Dataset101_Prostate"
     post_largest_component = True
+    post_nearest_label = True
 
 
 # Backward-compat aliases (used by existing consumers of resources/models/prostate)

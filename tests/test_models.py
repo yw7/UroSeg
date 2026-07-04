@@ -479,6 +479,7 @@ def test_prostate_class_attrs():
     assert p.nnunet_task == "Dataset101_Prostate"
     assert p.labels["background"] == 0
     assert isinstance(p.labels["prostate"], list)
+    assert p.post_nearest_label is True
 
 
 def test_bladder_class_attrs():
