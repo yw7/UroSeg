@@ -23,6 +23,7 @@ def test_public_api_inmemory():
         "map_labels",
         "resample",
         "reorient",
+        "average4d",
         "largest_component",
         "crop",
         "transform_seg2image",
@@ -47,6 +48,7 @@ def test_public_api_file_tools():
         "map_labels_file",
         "resample_file",
         "reorient_file",
+        "average4d_file",
         "largest_component_file",
         "crop_file",
         "transform_seg2image_file",
@@ -66,6 +68,7 @@ def test_public_api_dir_tools():
         "map_labels_dir",
         "resample_dir",
         "reorient_dir",
+        "average4d_dir",
         "largest_component_dir",
         "crop_dir",
         "transform_seg2image_dir",
@@ -76,11 +79,3 @@ def test_public_api_dir_tools():
     ]:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
         assert callable(getattr(uroseg, name))
-
-
-def test_average4d_exported():
-    import uroseg
-
-    assert callable(uroseg.average4d)
-    assert callable(uroseg.average4d_file)
-    assert callable(uroseg.average4d_dir)
