@@ -15,6 +15,7 @@ from uroseg.tools.resample import resample
 from uroseg.tools.reorient import reorient
 from uroseg.tools.crop import crop
 from uroseg.tools.volume import volume
+from uroseg.tools.dcminfo import dcminfo
 
 # Tools — single file
 from uroseg.tools.map_labels import map_labels_file
@@ -26,6 +27,7 @@ from uroseg.tools.reorient import reorient_file
 from uroseg.tools.transform_seg2image import transform_seg2image_file
 from uroseg.tools.cpdir import cpdir_file
 from uroseg.tools.volume import volume_file
+from uroseg.tools.dcminfo import dcminfo_file
 
 # Tools — directory (multiprocessing)
 from uroseg.tools.map_labels import map_labels_dir
@@ -37,6 +39,7 @@ from uroseg.tools.reorient import reorient_dir
 from uroseg.tools.transform_seg2image import transform_seg2image_dir
 from uroseg.tools.cpdir import cpdir_dir
 from uroseg.tools.volume import volume_dir
+from uroseg.tools.dcminfo import dcminfo_dir
 
 try:
     __version__ = version("uroseg")
@@ -58,6 +61,7 @@ __all__ = [
     "preview",
     "transform_seg2image",
     "volume",
+    "dcminfo",
     # single file
     "map_labels_file",
     "resample_file",
@@ -67,6 +71,7 @@ __all__ = [
     "preview_file",
     "transform_seg2image_file",
     "volume_file",
+    "dcminfo_file",
     "cpdir_file",
     # directory
     "map_labels_dir",
@@ -77,5 +82,6 @@ __all__ = [
     "preview_dir",
     "transform_seg2image_dir",
     "volume_dir",
+    "dcminfo_dir",
     "cpdir_dir",
 ]

@@ -68,6 +68,10 @@ uroseg prostate scan.nii.gz segs/ --device mps
 uroseg volume --seg seg.nii.gz  --model prostate
 uroseg volume --seg segs/       --model prostate  --out volumes.csv
 
+# Extract common DICOM tags to CSV
+uroseg dcminfo --input dicom_dir/       --out metadata.csv
+uroseg dcminfo --input dicom_dir/a.dcm
+
 # Generate JPG slice preview with optional seg overlay
 uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient sag --sliceloc 0.5
 uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient ax     # axial slice
