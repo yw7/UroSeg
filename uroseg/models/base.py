@@ -196,7 +196,10 @@ class SegModel:
                 seg.data = largest_component(seg.data, binarize=True)
             if self.post_nearest_label:
                 for source, targets in _label_groups(self.labels).items():
-                    seg.data = nearest_label(seg.data, source, labels=targets)
+                    try:
+                        seg.data = nearest_label(seg.data, source, labels=targets)
+                    except ValueError as e:
+                        print(f"Warning: {inp}: {e}", file=sys.stderr)
             if not iso:
                 seg = transform_seg2image(seg, img_orig)
             save_nifti_seg(seg.data, seg.affine, seg.header, str(dest_fn(inp)))

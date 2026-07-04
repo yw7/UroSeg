@@ -288,6 +288,62 @@ def test_segmodel_predict_applies_nearest_label(tmp_path):
     assert 1 not in np.unique(result.data)
 
 
+def test_segmodel_predict_nearest_label_warns_instead_of_crashing_when_no_candidates_survive(
+    tmp_path, capsys
+):
+    """When post_largest_component drops every specific-label voxel (leaving only the
+    general label in the surviving component), nearest_label() would raise ValueError
+    (no candidates to map to). predict() must not crash: it should warn to stderr and
+    leave that source label's voxels untouched instead."""
+    import numpy as np
+    import nibabel as nib
+    from unittest.mock import MagicMock, patch
+    from uroseg.models.base import SegModel
+    from uroseg.utils.image import Image
+
+    data = np.ones((8, 8, 8), dtype=np.float32)
+    inp = tmp_path / "img.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(inp))
+
+    seg_data = np.zeros((8, 8, 8), dtype=np.uint8)
+    # Large connected block of the general label (64 voxels) -> the kept component.
+    seg_data[0:4, 0:4, 0:4] = 1
+    # Tiny, disconnected specific-label voxel far away -> dropped by largest_component.
+    seg_data[7, 7, 7] = 2
+
+    class M(SegModel):
+        name = "x"
+        description = ""
+        weights_url = ""
+        labels = {"background": 0, "whole": [1, 2, 3], "a": 2, "b": 3}
+        post_largest_component = True
+        post_nearest_label = True
+
+        def init_predictor(self, model_dir, fold=0, device="cuda"):
+            return MagicMock()
+
+        def predict_image(self, predictor, img):
+            return Image(
+                data=seg_data.copy(),
+                affine=np.eye(4),
+                header=nib.Nifti1Image(seg_data, np.eye(4)).header,
+            )
+
+    with (
+        patch("uroseg.models.base._find_model_dir", return_value=tmp_path),
+        patch("uroseg.models.base._resolve_data_dir", return_value=tmp_path),
+    ):
+        out = M().predict(inp, tmp_path / "out", iso=True)  # must not raise
+
+    stderr = capsys.readouterr().err
+    assert "Warning" in stderr
+    assert str(inp) in stderr
+
+    result = Image.load(out)
+    assert 1 in np.unique(result.data)  # source label left untouched, not crashed
+    assert 2 not in np.unique(result.data)  # was dropped by largest_component, not nearest_label
+
+
 def test_segmodel_predict_skips_nearest_label_when_flag_false(tmp_path):
     """post_nearest_label defaults to False: the general label is left untouched
     even though _label_groups(labels) would find a group to remap."""
