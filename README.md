@@ -109,6 +109,9 @@ uroseg resample --img scan.nii.gz --out out/ --mm 1 1 3     # anisotropic
 # Reorient to RAS canonical
 uroseg reorient --img scan.nii.gz --out out/
 
+# Average a 4D image's last dimension into 3D
+uroseg average4d --img scan4d.nii.gz --out out/
+
 # Keep only largest connected component
 uroseg largest_component --seg seg.nii.gz --out out/
 uroseg largest_component --seg seg.nii.gz --out out/ --binarize  # across all labels
@@ -152,6 +155,7 @@ vols = uroseg.volume('seg.nii.gz', {'prostate': [1, 2, 3], 'prostate_tz': 2})
 uroseg.resample('scan.nii.gz', 'out/', mm=1.0)
 uroseg.crop('scan.nii.gz', 'seg.nii.gz', 'out/')
 uroseg.reorient('scan.nii.gz', 'out/')
+uroseg.average4d('scan4d.nii.gz', 'out/')
 uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', orient='sag', sliceloc=0.5)
 uroseg.preview('scan.nii.gz', 'previews/', seg='seg.nii.gz', orient='ax', sliceloc=0.3, sliceloc_seg=True, contour=True)
 ```

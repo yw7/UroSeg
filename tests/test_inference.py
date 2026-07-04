@@ -138,6 +138,58 @@ def test_predict_cli_no_tempdir(tmp_path):
     assert len(tempdir_calls) == 0, "predict_cli must not use TemporaryDirectory"
 
 
+def test_predict_cli_averages_4d_input(tmp_path):
+    """A 4D input file is averaged to 3D before predict_image is called."""
+    import numpy as np
+    import nibabel as nib
+    from uroseg.models.prostate import Prostate
+    from uroseg.utils.image import Image
+
+    inp = tmp_path / "scan.nii.gz"
+    data_4d = np.stack(
+        [np.zeros((4, 4, 4), dtype=np.float32), np.ones((4, 4, 4), dtype=np.float32)],
+        axis=-1,
+    )
+    nib.save(nib.Nifti1Image(data_4d, np.eye(4)), str(inp))
+
+    args = argparse.Namespace(
+        img=str(inp),
+        out=str(tmp_path / "out"),
+        fold=0,
+        device="cpu",
+        out_suffix="_seg",
+        out_prefix="",
+        data_dir=str(tmp_path),
+        overwrite=True,
+        quiet=True,
+        max_workers=1,
+        iso=False,
+    )
+
+    fake_seg = np.zeros((4, 4, 4), dtype=np.uint8)
+    model = Prostate()
+
+    from uroseg.models.base import _extract_release_id
+
+    (tmp_path / "prostate" / _extract_release_id(Prostate.weights_url)).mkdir(
+        parents=True
+    )
+
+    received_ndim = []
+
+    def fake_predict_image(predictor, img):
+        received_ndim.append(img.data.ndim)
+        return Image(fake_seg, np.eye(4), nib.Nifti1Image(fake_seg, np.eye(4)).header)
+
+    with (
+        patch.object(model, "init_predictor", return_value=MagicMock()),
+        patch.object(model, "predict_image", side_effect=fake_predict_image),
+    ):
+        model.predict_cli(args)
+
+    assert received_ndim == [3], "predict_image must receive 3D data even for 4D input"
+
+
 def test_predict_cli_init_predictor_called_once(tmp_path):
     """init_predictor is called once regardless of how many input files."""
     import numpy as np

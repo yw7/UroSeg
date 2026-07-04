@@ -5,13 +5,14 @@ import json
 import sys
 from pathlib import Path
 
-import nibabel as nib
-import nibabel.processing as nibp
 import numpy as np
 import scipy.ndimage as ndi
 from PIL import Image as PILImage, ImageDraw, ImageFont
 from tqdm.contrib.concurrent import process_map
 
+from uroseg.tools.average4d import average4d
+from uroseg.tools.transform_seg2image import transform_seg2image
+from uroseg.utils.image import Image
 from uroseg.utils.utils import (
     add_common_args,
     collect_niftis,
@@ -267,27 +268,27 @@ def preview_file(
     if not overwrite and output_path.exists():
         return output_path
 
-    nib_img = nib.as_closest_canonical(nib.load(img_path))
-    zooms = np.array(nib_img.header.get_zooms()[:3])
-    img_3d = np.asanyarray(nib_img.dataobj).squeeze()
+    img_canon = average4d(Image.load(img_path)).as_canonical()
+    zooms = np.array(img_canon.header.get_zooms()[:3])
+    img_3d = img_canon.data
 
     axis = {"sag": 0, "cor": 1, "ax": 2}[orient]
 
-    # Load seg; use 2D path when it shares the image space, 3D fallback otherwise
+    # Load seg; use it directly when it shares the image space, resample otherwise
     seg_3d = None
     if seg:
-        nib_seg = nib.as_closest_canonical(nib.load(seg))
-        seg_raw = np.asanyarray(nib_seg.dataobj).squeeze().round().astype(np.uint8)
+        seg_canon = average4d(Image.load(seg)).as_canonical()
+        seg_raw = seg_canon.data.round().astype(np.uint8)
         if seg_raw.shape == img_3d.shape and np.allclose(
-            nib_seg.affine, nib_img.affine
+            seg_canon.affine, img_canon.affine
         ):
             seg_3d = seg_raw
         else:
             # Different space: resample seg into canonical image space directly
-            nib_seg_rs = nibp.resample_from_to(nib_seg, nib_img, order=0, cval=0)
-            seg_3d = (
-                np.asanyarray(nib_seg_rs.dataobj).squeeze().round().astype(np.uint8)
+            resampled = transform_seg2image(
+                seg_canon, img_canon, interpolation="nearest"
             )
+            seg_3d = resampled.data.round().astype(np.uint8)
 
     idx = _compute_idx(img_3d.shape[axis], sliceloc)
     if sliceloc_seg and seg_3d is not None:

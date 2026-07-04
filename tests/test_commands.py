@@ -418,6 +418,78 @@ def test_reorient_cli(img_file, tmp_path):
     assert (out / "img_ras.nii.gz").exists()
 
 
+# ── average4d ─────────────────────────────────────────────────────────────────
+
+
+def test_average4d_averages_last_axis():
+    from uroseg.tools.average4d import average4d
+    from uroseg.utils.image import Image
+
+    data = np.stack(
+        [np.full((4, 4, 4), 2.0), np.full((4, 4, 4), 4.0), np.full((4, 4, 4), 6.0)],
+        axis=-1,
+    )
+    img = Image(data=data, affine=np.eye(4), header=None)
+    result = average4d(img)
+    assert result.data.ndim == 3
+    assert result.data.shape == (4, 4, 4)
+    np.testing.assert_allclose(result.data, np.full((4, 4, 4), 4.0))
+
+
+def test_average4d_noop_for_3d():
+    from uroseg.tools.average4d import average4d
+    from uroseg.utils.image import Image
+
+    data = np.random.rand(4, 4, 4)
+    img = Image(data=data, affine=np.eye(4), header=None)
+    result = average4d(img)
+    assert result is img
+
+
+def test_average4d_file_produces_3d_output(tmp_path):
+    from uroseg.tools.average4d import average4d_file
+    from uroseg.utils.image import Image
+
+    data = np.stack([np.zeros((4, 4, 4)), np.ones((4, 4, 4))], axis=-1)
+    inp = tmp_path / "vol4d.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), inp)
+
+    out = tmp_path / "vol3d.nii.gz"
+    average4d_file(inp, out, overwrite=True)
+    assert out.exists()
+    result = Image.load(out)
+    assert result.data.ndim == 3
+    np.testing.assert_allclose(result.data, np.full((4, 4, 4), 0.5))
+
+
+def test_average4d_cli(tmp_path):
+    import subprocess
+    import sys
+
+    data = np.stack([np.zeros((4, 4, 4)), np.full((4, 4, 4), 2.0)], axis=-1)
+    inp = tmp_path / "vol4d.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), inp)
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "average4d",
+            "--img",
+            str(inp),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out / "vol4d.nii.gz").exists()
+
+
 # ── largest_component ─────────────────────────────────────────────────────────
 
 
@@ -1001,6 +1073,27 @@ def test_preview_file_different_origin_seg_resampled(tmp_path):
         "Expected no colored pixels at sliceloc=0.25: after correct resampling, "
         "seg label is only at img x-voxels 10:20 (not at idx=5)"
     )
+
+
+def test_preview_file_averages_4d_image(tmp_path):
+    """A 4D image input is averaged to 3D before slicing, instead of crashing."""
+    import nibabel as nib
+    from uroseg.tools.preview import preview_file
+
+    data_4d = np.stack(
+        [
+            np.zeros((20, 20, 20), dtype=np.int16),
+            np.full((20, 20, 20), 100, dtype=np.int16),
+        ],
+        axis=-1,
+    )
+    img_path = tmp_path / "img4d.nii.gz"
+    nib.save(nib.Nifti1Image(data_4d, np.eye(4)), img_path)
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    result = preview_file(img_path, out_dir, overwrite=True)
+    assert result.exists()
 
 
 def test_preview_contour_fewer_pixels_than_filled(img_file, seg_file):
