@@ -19,16 +19,16 @@ class Pipeline:
         iso: bool = False,
         preview: bool = True,
     ) -> None:
-        """Python API: predict into <output_dir>/labels/, then volume that folder."""
+        """Python API: predict into <output_dir>/seg/, then volume that folder."""
         output_dir = Path(output_dir)
-        labels_dir = output_dir / "labels"
-        labels_dir.mkdir(parents=True, exist_ok=True)
+        seg_dir = output_dir / "seg"
+        seg_dir.mkdir(parents=True, exist_ok=True)
         if Path(input).is_file():
-            self.model.predict(input, labels_dir, fold=fold, device=device, iso=iso)
+            self.model.predict(input, seg_dir, fold=fold, device=device, iso=iso)
         else:
-            self.model.predict_dir(input, labels_dir, fold=fold, device=device, iso=iso)
+            self.model.predict_dir(input, seg_dir, fold=fold, device=device, iso=iso)
         volume_dir(
-            labels_dir,
+            seg_dir,
             output_dir / f"{self.model.name}_volumes.csv",
             self.model.labels,
             overwrite=True,
@@ -36,13 +36,13 @@ class Pipeline:
         )
         if preview:
             self._write_preview(
-                input, labels_dir, output_dir, overwrite=True, quiet=True
+                input, seg_dir, output_dir, overwrite=True, quiet=True
             )
 
     def _write_preview(
         self,
         img_input: Path | str,
-        labels_dir: Path,
+        seg_dir: Path,
         output_dir: Path,
         *,
         overwrite: bool,
@@ -53,7 +53,7 @@ class Pipeline:
         preview_dir(
             img_input,
             output_dir / "preview",
-            seg_dir=labels_dir,
+            seg_dir=seg_dir,
             orient="ax",
             sliceloc=0.5,
             sliceloc_seg=True,
@@ -64,16 +64,16 @@ class Pipeline:
         )
 
     def run_cli(self, args) -> None:
-        """CLI: args.out is the pipeline output dir; redirected to <out>/labels/
+        """CLI: args.out is the pipeline output dir; redirected to <out>/seg/
         before delegating to model.predict_cli (same Namespace, same flags)."""
         output_dir = Path(args.out or ".")
-        labels_dir = output_dir / "labels"
-        labels_dir.mkdir(parents=True, exist_ok=True)
+        seg_dir = output_dir / "seg"
+        seg_dir.mkdir(parents=True, exist_ok=True)
         img_input = args.img
-        args.out = str(labels_dir)
+        args.out = str(seg_dir)
         self.model.predict_cli(args)
         volume_dir(
-            labels_dir,
+            seg_dir,
             output_dir / f"{self.model.name}_volumes.csv",
             self.model.labels,
             overwrite=args.overwrite,
@@ -82,7 +82,7 @@ class Pipeline:
         if args.preview:
             self._write_preview(
                 img_input,
-                labels_dir,
+                seg_dir,
                 output_dir,
                 overwrite=args.overwrite,
                 quiet=args.quiet,

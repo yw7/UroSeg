@@ -48,7 +48,7 @@ pip install -e .
 **Breaking change:** Previously, `uroseg <model>` ran raw model inference only, writing segmentation directly to your output folder. That behavior is now `uroseg predict <model>`. If you have existing scripts or pipelines relying on the old `uroseg <model>` output layout, switch them to `uroseg predict <model>` to maintain the same behavior.
 
 ```bash
-# Single file — writes out/labels/scan.nii.gz, out/preview/scan_ax_0.5.jpg,
+# Single file — writes out/seg/scan.nii.gz, out/preview/scan_ax_0.5.jpg,
 # and out/prostate_volumes.csv
 uroseg prostate scan.nii.gz out/
 uroseg bladder  scan.nii.gz out/
