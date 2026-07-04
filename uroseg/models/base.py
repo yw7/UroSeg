@@ -11,6 +11,7 @@ from tqdm import tqdm
 from uroseg.utils.image import Image, save_nifti_seg
 from uroseg.tools.transform_seg2image import transform_seg2image
 from uroseg.tools.largest_component import largest_component
+from uroseg.tools.nearest_label import nearest_label
 
 
 def _extract_release_id(url: str) -> str:
@@ -106,12 +107,18 @@ def add_inference_args(parser: argparse.ArgumentParser) -> None:
     add_common_args(parser)
 
 
+def _label_groups(labels: dict) -> dict[int, list[int]]:
+    """List-valued entries in a labels dict encode {general: [general, specific...]}."""
+    return {v[0]: v[1:] for v in labels.values() if isinstance(v, list) and len(v) > 1}
+
+
 class SegModel:
     name: str
     description: str
     weights_url: str
     labels: dict
     post_largest_component: bool = False
+    post_nearest_label: bool = False
 
     def install(self, data_dir: Path) -> None:
         if not self.weights_url:
@@ -187,6 +194,9 @@ class SegModel:
             seg = self.predict_image(predictor, img_1mm)
             if self.post_largest_component:
                 seg.data = largest_component(seg.data, binarize=True)
+            if self.post_nearest_label:
+                for source, targets in _label_groups(self.labels).items():
+                    seg.data = nearest_label(seg.data, source, labels=targets)
             if not iso:
                 seg = transform_seg2image(seg, img_orig)
             save_nifti_seg(seg.data, seg.affine, seg.header, str(dest_fn(inp)))

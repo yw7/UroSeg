@@ -190,6 +190,20 @@ def test_segmodel_predict_raises_via_init_predictor(tmp_path):
             M().predict(inp, tmp_path / "out")
 
 
+def test_label_groups_derives_general_and_specific():
+    from uroseg.models.base import _label_groups
+    from uroseg.models.prostate import Prostate
+
+    assert _label_groups(Prostate.labels) == {1: [2, 3]}
+
+
+def test_label_groups_empty_without_list_entries():
+    from uroseg.models.base import _label_groups
+    from uroseg.models.bladder import Bladder
+
+    assert _label_groups(Bladder.labels) == {}
+
+
 def test_segmodel_predict_applies_largest_component(tmp_path):
     """predict() calls keep_largest_component when post_largest_component=True."""
     import numpy as np
@@ -228,6 +242,93 @@ def test_segmodel_predict_applies_largest_component(tmp_path):
     ):
         out = M().predict(inp, tmp_path / "out")
     assert out.exists()
+
+
+def test_segmodel_predict_applies_nearest_label(tmp_path):
+    """predict() remaps general labels to the nearest specific label when post_nearest_label=True."""
+    import numpy as np
+    import nibabel as nib
+    from unittest.mock import MagicMock, patch
+    from uroseg.models.base import SegModel
+    from uroseg.utils.image import Image
+
+    data = np.ones((8, 8, 8), dtype=np.float32)
+    inp = tmp_path / "img.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(inp))
+
+    seg_data = np.zeros((8, 8, 8), dtype=np.uint8)
+    seg_data[0, 0, 0] = 2  # specific label, near
+    seg_data[0, 0, 7] = 3  # specific label, far
+    seg_data[0, 0, 1] = 1  # general label, closer to 2
+
+    class M(SegModel):
+        name = "x"
+        description = ""
+        weights_url = ""
+        labels = {"background": 0, "whole": [1, 2, 3], "a": 2, "b": 3}
+        post_nearest_label = True
+
+        def init_predictor(self, model_dir, fold=0, device="cuda"):
+            return MagicMock()
+
+        def predict_image(self, predictor, img):
+            return Image(
+                data=seg_data.copy(),
+                affine=np.eye(4),
+                header=nib.Nifti1Image(seg_data, np.eye(4)).header,
+            )
+
+    with (
+        patch("uroseg.models.base._find_model_dir", return_value=tmp_path),
+        patch("uroseg.models.base._resolve_data_dir", return_value=tmp_path),
+    ):
+        out = M().predict(inp, tmp_path / "out", iso=True)
+    result = Image.load(out)
+    assert result.data[0, 0, 1] == 2
+    assert 1 not in np.unique(result.data)
+
+
+def test_segmodel_predict_skips_nearest_label_when_flag_false(tmp_path):
+    """post_nearest_label defaults to False: the general label is left untouched
+    even though _label_groups(labels) would find a group to remap."""
+    import numpy as np
+    import nibabel as nib
+    from unittest.mock import MagicMock, patch
+    from uroseg.models.base import SegModel
+    from uroseg.utils.image import Image
+
+    data = np.ones((8, 8, 8), dtype=np.float32)
+    inp = tmp_path / "img.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(inp))
+
+    seg_data = np.zeros((8, 8, 8), dtype=np.uint8)
+    seg_data[0, 0, 0] = 2
+    seg_data[0, 0, 1] = 1  # general label; would map to 2 if the flag were on
+
+    class M(SegModel):
+        name = "x"
+        description = ""
+        weights_url = ""
+        labels = {"background": 0, "whole": [1, 2, 3], "a": 2, "b": 3}
+        # post_nearest_label left at the SegModel default (False)
+
+        def init_predictor(self, model_dir, fold=0, device="cuda"):
+            return MagicMock()
+
+        def predict_image(self, predictor, img):
+            return Image(
+                data=seg_data.copy(),
+                affine=np.eye(4),
+                header=nib.Nifti1Image(seg_data, np.eye(4)).header,
+            )
+
+    with (
+        patch("uroseg.models.base._find_model_dir", return_value=tmp_path),
+        patch("uroseg.models.base._resolve_data_dir", return_value=tmp_path),
+    ):
+        out = M().predict(inp, tmp_path / "out", iso=True)
+    result = Image.load(out)
+    assert result.data[0, 0, 1] == 1
 
 
 def test_segmodel_predict_iso_false_resamples_back(tmp_path):
