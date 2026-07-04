@@ -45,6 +45,8 @@ pip install -e .
 
 `uroseg <model>` runs the full pipeline: segment, then compute volumes.
 
+**Breaking change:** Previously, `uroseg <model>` ran raw model inference only, writing segmentation directly to your output folder. That behavior is now `uroseg predict <model>`. If you have existing scripts or pipelines relying on the old `uroseg <model>` output layout, switch them to `uroseg predict <model>` to maintain the same behavior.
+
 ```bash
 # Single file — writes out/labels/scan.nii.gz + out/prostate_volumes.csv
 uroseg prostate scan.nii.gz out/
@@ -207,7 +209,7 @@ Generates `dataset.json`, runs `nnUNetv2_plan_and_preprocess` and `nnUNetv2_trai
 ### 5. Add a Pipeline (optional)
 
 Give the model a `uroseg <name>` command that segments and computes volumes
-in one step:
+in one step. Without a pipeline, the model is only accessible via `uroseg predict <model>` and cannot be invoked by its bare name.
 
 ```python
 # uroseg/pipelines/kidney.py
