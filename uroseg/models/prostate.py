@@ -5,7 +5,7 @@ from uroseg.models.base import NNUNetSegModel
 class Prostate(NNUNetSegModel):
     name = "prostate"
     description = "Prostate: whole (1), transition zone (2), peripheral zone (3)"
-    weights_url = "https://github.com/yw7/UroSeg/releases/download/20260627/Dataset101_Prostate__nnUNetTrainerDAExtGPU__nnUNetPlans__3d_fullres__fold_0_20260627.zip"
+    weights_url = "https://github.com/yw7/UroSeg/releases/download/20260704/Dataset101_Prostate__nnUNetTrainerDAExtGPU__nnUNetPlans__3d_fullres__fold_0_20260704.zip"
     labels = {
         "background": 0,
         "prostate": [1, 2, 3],
