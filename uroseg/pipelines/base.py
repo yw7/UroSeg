@@ -67,6 +67,7 @@ class Pipeline:
         output_dir = Path(args.out or ".")
         labels_dir = output_dir / "labels"
         labels_dir.mkdir(parents=True, exist_ok=True)
+        img_input = args.img
         args.out = str(labels_dir)
         self.model.predict_cli(args)
         volume_dir(
@@ -76,6 +77,15 @@ class Pipeline:
             overwrite=args.overwrite,
             quiet=args.quiet,
         )
+        if args.preview:
+            self._write_preview(
+                img_input,
+                labels_dir,
+                output_dir,
+                overwrite=args.overwrite,
+                quiet=args.quiet,
+                n_jobs=args.max_workers,
+            )
 
     @classmethod
     def cli_main(cls) -> None:
@@ -85,5 +95,13 @@ class Pipeline:
             description=f"{cls.model.description} — segment + compute volumes",
         )
         add_inference_args(parser)
+        parser.add_argument(
+            "--no-preview",
+            action="store_false",
+            dest="preview",
+            default=True,
+            help="Skip generating the preview/ folder "
+            "(default: generate an axial mid-segmentation preview per case)",
+        )
         args = parser.parse_args()
         cls().run_cli(args)
