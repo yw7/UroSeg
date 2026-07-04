@@ -10,9 +10,10 @@ from tqdm.contrib.concurrent import process_map
 from uroseg.utils.image import Image, save_nifti_seg
 from uroseg.utils.utils import (
     add_common_args,
-    build_pairs,
     build_output_path,
+    build_pairs,
     collect_niftis,
+    unzip2,
 )
 
 
@@ -20,14 +21,9 @@ def map_labels(
     data: np.ndarray, mapping: dict, keep_unmapped: bool = False
 ) -> np.ndarray:
     """Remap label IDs in a segmentation array."""
-    if keep_unmapped:
-        result = data.copy()
-        for src, dst in mapping.items():
-            result[data == int(src)] = int(dst)
-    else:
-        result = np.zeros_like(data)
-        for src, dst in mapping.items():
-            result[data == int(src)] = int(dst)
+    result = data.copy() if keep_unmapped else np.zeros_like(data)
+    for src, dst in mapping.items():
+        result[data == int(src)] = int(dst)
     return result
 
 
@@ -107,8 +103,7 @@ def map_labels_dir(
         prefix=seg_prefix,
         keep_structure=keep_structure,
     )
-    in_paths = [p[0] for p in pairs]
-    out_paths = [p[1] for p in pairs]
+    in_paths, out_paths = unzip2(pairs)
     process_map(
         functools.partial(
             map_labels_file,
@@ -201,8 +196,7 @@ def main() -> None:
         prefix=args.seg_prefix,
         keep_structure=not args.flat,
     )
-    in_paths = [p[0] for p in pairs]
-    out_paths = [p[1] for p in pairs]
+    in_paths, out_paths = unzip2(pairs)
     process_map(
         functools.partial(
             map_labels_file,

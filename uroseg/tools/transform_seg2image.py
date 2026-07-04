@@ -12,7 +12,13 @@ import scipy.ndimage as ndi
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image, save_nifti_image, save_nifti_seg
-from uroseg.utils.utils import add_common_args, collect_niftis, build_output_path
+from uroseg.utils.utils import (
+    add_common_args,
+    build_output_path,
+    build_triples,
+    collect_niftis,
+    unzip3,
+)
 
 
 def _resample_label_mode(
@@ -31,7 +37,6 @@ def _resample_label_mode(
     pad_offset = seg_nib.affine[:3, :3] @ np.array([pad_width] * 3)
     padded_affine = seg_nib.affine.copy()
     padded_affine[:3, 3] -= pad_offset
-    seg_padded_nib = nib.Nifti1Image(seg_padded, padded_affine)
 
     # Dilate each label
     dilated = np.zeros_like(seg_padded)
@@ -139,17 +144,11 @@ def transform_seg2image_dir(
     if len(segs) != len(imgs):
         print(f"Mismatch: {len(segs)} segs vs {len(imgs)} images.", file=sys.stderr)
         return
-    base_dir = Path(seg_dir) if keep_structure else None
-    out = Path(output_dir)
-    pairs = [
-        (s, i, build_output_path(s, out, out_prefix, out_suffix, base_dir))
-        for s, i in zip(segs, imgs)
-        if overwrite
-        or not build_output_path(s, out, out_prefix, out_suffix, base_dir).exists()
-    ]
-    seg_paths = [p[0] for p in pairs]
-    img_paths = [p[1] for p in pairs]
-    out_paths = [p[2] for p in pairs]
+    base_dir = Path(seg_dir) if keep_structure and Path(seg_dir).is_dir() else None
+    triples = build_triples(
+        segs, imgs, output_dir, out_prefix, out_suffix, base_dir, overwrite
+    )
+    seg_paths, img_paths, out_paths = unzip3(triples)
     process_map(
         functools.partial(
             transform_seg2image_file, interpolation=interpolation, overwrite=overwrite
@@ -219,22 +218,10 @@ def main() -> None:
         sys.exit(1)
 
     base_dir = Path(args.seg) if not args.flat and Path(args.seg).is_dir() else None
-    out_dir = Path(args.out)
-    pairs = [
-        (
-            s,
-            i,
-            build_output_path(s, out_dir, args.out_prefix, args.out_suffix, base_dir),
-        )
-        for s, i in zip(segs, imgs)
-        if args.overwrite
-        or not build_output_path(
-            s, out_dir, args.out_prefix, args.out_suffix, base_dir
-        ).exists()
-    ]
-    seg_paths = [p[0] for p in pairs]
-    img_paths = [p[1] for p in pairs]
-    out_paths = [p[2] for p in pairs]
+    triples = build_triples(
+        segs, imgs, args.out, args.out_prefix, args.out_suffix, base_dir, args.overwrite
+    )
+    seg_paths, img_paths, out_paths = unzip3(triples)
     process_map(
         functools.partial(
             transform_seg2image_file,

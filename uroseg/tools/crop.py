@@ -7,7 +7,13 @@ from pathlib import Path
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image, save_nifti_image
-from uroseg.utils.utils import add_common_args, collect_niftis, build_output_path
+from uroseg.utils.utils import (
+    add_common_args,
+    build_output_path,
+    build_triples,
+    collect_niftis,
+    unzip3,
+)
 
 
 def crop(img: Image, seg: Image, margin: int = 0) -> Image:
@@ -53,17 +59,11 @@ def crop_dir(
     if len(imgs) != len(segs):
         print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
         return
-    base_dir = Path(img_dir) if keep_structure else None
-    out = Path(output_dir)
-    triples = [
-        (i, s, build_output_path(i, out, out_prefix, out_suffix, base_dir))
-        for i, s in zip(imgs, segs)
-        if overwrite
-        or not build_output_path(i, out, out_prefix, out_suffix, base_dir).exists()
-    ]
-    img_paths = [t[0] for t in triples]
-    seg_paths = [t[1] for t in triples]
-    out_paths = [t[2] for t in triples]
+    base_dir = Path(img_dir) if keep_structure and Path(img_dir).is_dir() else None
+    triples = build_triples(
+        imgs, segs, output_dir, out_prefix, out_suffix, base_dir, overwrite
+    )
+    img_paths, seg_paths, out_paths = unzip3(triples)
     process_map(
         functools.partial(crop_file, margin=margin, overwrite=overwrite),
         img_paths,
@@ -129,22 +129,10 @@ def main() -> None:
         sys.exit(1)
 
     base_dir = Path(args.img) if not args.flat and Path(args.img).is_dir() else None
-    out_dir = Path(args.out)
-    triples = [
-        (
-            img,
-            seg,
-            build_output_path(img, out_dir, args.out_prefix, args.out_suffix, base_dir),
-        )
-        for img, seg in zip(imgs, segs)
-        if args.overwrite
-        or not build_output_path(
-            img, out_dir, args.out_prefix, args.out_suffix, base_dir
-        ).exists()
-    ]
-    img_paths = [t[0] for t in triples]
-    seg_paths = [t[1] for t in triples]
-    out_paths = [t[2] for t in triples]
+    triples = build_triples(
+        imgs, segs, args.out, args.out_prefix, args.out_suffix, base_dir, args.overwrite
+    )
+    img_paths, seg_paths, out_paths = unzip3(triples)
     process_map(
         functools.partial(crop_file, margin=args.margin, overwrite=args.overwrite),
         img_paths,

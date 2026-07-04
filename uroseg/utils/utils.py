@@ -26,6 +26,24 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def strip_nifti_ext(name: str) -> str:
+    """Strip a trailing ``.nii.gz`` or ``.nii`` extension from a filename."""
+    for ext in (".nii.gz", ".nii"):
+        if name.endswith(ext):
+            return name[: -len(ext)]
+    return name
+
+
+def unzip2(rows: list[tuple]) -> tuple[list, list]:
+    """Split a list of 2-tuples into two column lists (empty lists if no rows)."""
+    return [r[0] for r in rows], [r[1] for r in rows]
+
+
+def unzip3(rows: list[tuple]) -> tuple[list, list, list]:
+    """Split a list of 3-tuples into three column lists (empty lists if no rows)."""
+    return [r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows]
+
+
 def collect_niftis(
     path: str | Path, *, suffix: str = "", prefix: str = ""
 ) -> list[Path]:
@@ -45,11 +63,7 @@ def build_output_path(
     base_dir: Path | None = None,
 ) -> Path:
     out_dir = Path(out_dir)
-    stem = inp.name
-    for ext in (".nii.gz", ".nii"):
-        if stem.endswith(ext):
-            stem = stem[: -len(ext)]
-            break
+    stem = strip_nifti_ext(inp.name)
     rel = inp.parent.relative_to(base_dir) if base_dir else Path(".")
     return out_dir / rel / f"{prefix}{stem}{suffix}.nii.gz"
 
@@ -75,6 +89,30 @@ def build_pairs(
     if not overwrite:
         pairs = [(i, o) for i, o in pairs if not o.exists()]
     return pairs
+
+
+def build_triples(
+    a_inputs: list[Path],
+    b_inputs: list[Path],
+    out: str | Path,
+    out_prefix: str,
+    out_suffix: str,
+    base_dir: Path | None,
+    overwrite: bool,
+) -> list[tuple[Path, Path, Path]]:
+    """Pair two aligned input lists with a single output path each.
+
+    The output path (named after each ``a`` input) is computed once per item;
+    entries whose output already exists are dropped unless *overwrite*.
+    """
+    out = Path(out)
+    triples = [
+        (a, b, build_output_path(a, out, out_prefix, out_suffix, base_dir))
+        for a, b in zip(a_inputs, b_inputs)
+    ]
+    if not overwrite:
+        triples = [t for t in triples if not t[2].exists()]
+    return triples
 
 
 def resolve_data_path(data_dir: str | None = None) -> Path:

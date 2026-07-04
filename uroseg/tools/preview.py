@@ -12,7 +12,12 @@ import scipy.ndimage as ndi
 from PIL import Image as PILImage, ImageDraw, ImageFont
 from tqdm.contrib.concurrent import process_map
 
-from uroseg.utils.utils import add_common_args, collect_niftis
+from uroseg.utils.utils import (
+    add_common_args,
+    collect_niftis,
+    strip_nifti_ext,
+    unzip3,
+)
 
 
 def _parse_label_text(args_list: list[str]) -> dict[int, str]:
@@ -33,12 +38,50 @@ def _compute_idx(size: int, sliceloc: float) -> int:
     return max(0, min(int(sliceloc * size), size - 1))
 
 
+def _seg_bbox_idx(
+    seg_data: np.ndarray, axis: int, sliceloc: float, default: int
+) -> int:
+    """Slice index for *sliceloc* taken relative to the seg's extent along *axis*."""
+    other = tuple(i for i in range(seg_data.ndim) if i != axis)
+    nz_idxs = np.where(np.any(seg_data != 0, axis=other))[0]
+    if len(nz_idxs) == 0:
+        return default
+    seg_min, seg_max = int(nz_idxs[0]), int(nz_idxs[-1])
+    return seg_min + _compute_idx(seg_max - seg_min + 1, sliceloc)
+
+
 def _zoom_slice(
     slice_2d: np.ndarray, zooms: np.ndarray, axis: int, order: int
 ) -> np.ndarray:
     plane_axes = [i for i in range(3) if i != axis]
     factors = (float(zooms[plane_axes[0]]), float(zooms[plane_axes[1]]))
     return ndi.zoom(slice_2d.astype(float), factors, order=order)
+
+
+def _find_free_pixel(
+    seg_slice: np.ndarray, x: int, y: int, side: str
+) -> tuple[int, int] | None:
+    """Nudge ``(x, y)`` to the nearest background (label 0) pixel.
+
+    Scans horizontally first (outward per *side*), then downward, then upward.
+    Returns the free ``(x, y)`` or ``None`` if every scanned pixel is labeled.
+    """
+    h, w = seg_slice.shape
+    if side == "right":
+        for dx in range(0, w - x):
+            if seg_slice[y, min(x + dx, w - 1)] == 0:
+                return x + dx, y
+    else:
+        for dx in range(0, x + 1):
+            if seg_slice[y, max(x - dx, 0)] == 0:
+                return x - dx, y
+    for dy in range(1, h - y):
+        if seg_slice[min(y + dy, h - 1), x] == 0:
+            return x, y + dy
+    for dy in range(1, y + 1):
+        if seg_slice[max(y - dy, 0), x] == 0:
+            return x, y - dy
+    return None
 
 
 def preview(
@@ -83,16 +126,10 @@ def preview(
     if img_data.ndim == 3:
         axis_map = {"sag": 0, "cor": 1, "ax": 2}
         axis = axis_map[orient]
-        idx = int(sliceloc * img_data.shape[axis])
-        idx = max(0, min(idx, img_data.shape[axis] - 1))
+        idx = _compute_idx(img_data.shape[axis], sliceloc)
 
         if sliceloc_seg and seg_data is not None:
-            other = tuple(i for i in range(3) if i != axis)
-            nonzero = np.any(seg_data != 0, axis=other)
-            nz_idxs = np.where(nonzero)[0]
-            if len(nz_idxs) > 0:
-                seg_min, seg_max = int(nz_idxs[0]), int(nz_idxs[-1])
-                idx = seg_min + _compute_idx(seg_max - seg_min + 1, sliceloc)
+            idx = _seg_bbox_idx(seg_data, axis, sliceloc, idx)
 
         slice_img = np.take(img_data, idx, axis=axis).astype(float)
         raw_seg = np.take(seg_data, idx, axis=axis) if seg_data is not None else None
@@ -151,33 +188,10 @@ def preview(
                 x_new = min(max(0, x_new), w - 1)
                 y_new = min(max(0, y_new), h - 1)
 
-                found = False
-                if side == "right":
-                    for dx in range(0, w - x_new):
-                        if seg_slice[y_new, min(x_new + dx, w - 1)] == 0:
-                            x_new += dx
-                            found = True
-                            break
-                else:
-                    for dx in range(0, x_new + 1):
-                        if seg_slice[y_new, max(x_new - dx, 0)] == 0:
-                            x_new -= dx
-                            found = True
-                            break
-                if not found:
-                    for dy in range(1, h - y_new):
-                        if seg_slice[min(y_new + dy, h - 1), x_new] == 0:
-                            y_new += dy
-                            found = True
-                            break
-                if not found:
-                    for dy in range(1, y_new + 1):
-                        if seg_slice[max(y_new - dy, 0), x_new] == 0:
-                            y_new -= dy
-                            found = True
-                            break
-                if not found:
+                pos = _find_free_pixel(seg_slice, x_new, y_new, side)
+                if pos is None:
                     continue
+                x_new, y_new = pos
 
                 try:
                     bbox = font.getbbox(text)
@@ -225,11 +239,7 @@ def _build_jpg_path(
     sliceloc: float = 0.5,
     base_dir: Path | None = None,
 ) -> Path:
-    stem = inp.name
-    for ext in (".nii.gz", ".nii"):
-        if stem.endswith(ext):
-            stem = stem[: -len(ext)]
-            break
+    stem = strip_nifti_ext(inp.name)
     rel = inp.parent.relative_to(base_dir) if base_dir else Path(".")
     return out_dir / rel / f"{prefix}{stem}{suffix}_{orient}_{sliceloc}.jpg"
 
@@ -281,12 +291,7 @@ def preview_file(
 
     idx = _compute_idx(img_3d.shape[axis], sliceloc)
     if sliceloc_seg and seg_3d is not None:
-        other = tuple(i for i in range(3) if i != axis)
-        nonzero = np.any(seg_3d != 0, axis=other)
-        nz_idxs = np.where(nonzero)[0]
-        if len(nz_idxs) > 0:
-            seg_min, seg_max = int(nz_idxs[0]), int(nz_idxs[-1])
-            idx = seg_min + _compute_idx(seg_max - seg_min + 1, sliceloc)
+        idx = _seg_bbox_idx(seg_3d, axis, sliceloc, idx)
 
     img_slice = _zoom_slice(np.take(img_3d, idx, axis=axis), zooms, axis, order=3)
     seg_slice = (
@@ -335,23 +340,18 @@ def preview_dir(
         if seg_dir
         else [None] * len(imgs)
     )
-    base_dir = Path(img_dir) if keep_structure else None
+    base_dir = Path(img_dir) if keep_structure and Path(img_dir).is_dir() else None
     out = Path(output_dir)
-    triples = [
+    candidates = [
         (
             i,
             s,
             _build_jpg_path(i, out, out_prefix, out_suffix, orient, sliceloc, base_dir),
         )
         for i, s in zip(imgs, segs)
-        if overwrite
-        or not _build_jpg_path(
-            i, out, out_prefix, out_suffix, orient, sliceloc, base_dir
-        ).exists()
     ]
-    img_paths = [t[0] for t in triples]
-    seg_paths = [t[1] for t in triples]
-    out_paths = [t[2] for t in triples]
+    triples = [t for t in candidates if overwrite or not t[2].exists()]
+    img_paths, seg_paths, out_paths = unzip3(triples)
     process_map(
         functools.partial(
             preview_file,
@@ -487,14 +487,9 @@ def main() -> None:
             base_dir=base_dir,
         )
 
-    pairs = [
-        (i, s, _out(i))
-        for i, s in zip(imgs, segs)
-        if args.overwrite or not _out(i).exists()
-    ]
-    img_paths = [p[0] for p in pairs]
-    out_paths = [p[2] for p in pairs]
-    seg_paths = [p[1] for p in pairs]
+    candidates = [(i, s, _out(i)) for i, s in zip(imgs, segs)]
+    triples = [t for t in candidates if args.overwrite or not t[2].exists()]
+    img_paths, seg_paths, out_paths = unzip3(triples)
     process_map(
         functools.partial(
             preview_file,

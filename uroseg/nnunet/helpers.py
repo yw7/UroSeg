@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from uroseg.utils.image import Image
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from uroseg.models.base import SegModel
 
 
@@ -78,7 +80,7 @@ def _init_predictor(model_dir: Path, fold: int = 0, device: str = "cuda"):
     return predictor
 
 
-def _run_inference(predictor, img: Image) -> "np.ndarray":
+def _run_inference(predictor, img: Image) -> np.ndarray:
     """Run predict_single_npy_array on img (already 1mm canonical). Suppresses output."""
     import numpy as np
 

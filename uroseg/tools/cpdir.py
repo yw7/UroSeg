@@ -6,7 +6,12 @@ from pathlib import Path
 from tqdm.contrib.concurrent import process_map
 
 from uroseg.utils.image import Image
-from uroseg.utils.utils import add_common_args, build_pairs, build_output_path
+from uroseg.utils.utils import (
+    add_common_args,
+    build_output_path,
+    build_pairs,
+    unzip2,
+)
 
 
 def cpdir_file(
@@ -46,8 +51,7 @@ def cpdir_dir(
         prefix=img_prefix,
         keep_structure=keep_structure,
     )
-    in_paths = [p[0] for p in pairs]
-    out_paths = [p[1] for p in pairs]
+    in_paths, out_paths = unzip2(pairs)
     process_map(
         functools.partial(cpdir_file, overwrite=overwrite),
         in_paths,
@@ -99,8 +103,7 @@ def main() -> None:
         prefix=args.img_prefix,
         keep_structure=not args.flat,
     )
-    in_paths = [p[0] for p in pairs]
-    out_paths = [p[1] for p in pairs]
+    in_paths, out_paths = unzip2(pairs)
     process_map(
         functools.partial(cpdir_file, overwrite=args.overwrite),
         in_paths,

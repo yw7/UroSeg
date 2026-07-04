@@ -7,7 +7,7 @@ import numpy as np
 from tqdm import tqdm
 
 from uroseg.utils.image import Image
-from uroseg.utils.utils import add_common_args, collect_niftis
+from uroseg.utils.utils import add_common_args, collect_niftis, strip_nifti_ext
 
 
 def volume(img: Image, labels: dict) -> dict[str, float]:
@@ -56,9 +56,7 @@ def volume_dir(
     rows: list[dict] = []
     for inp in tqdm(inputs, desc="uroseg volume", disable=quiet):
         vols = volume_file(inp, labels)
-        rows.append(
-            {"filename": inp.name.removesuffix(".gz").removesuffix(".nii"), **vols}
-        )
+        rows.append({"filename": strip_nifti_ext(inp.name), **vols})
 
     output_csv.parent.mkdir(parents=True, exist_ok=True)
     _write_csv(rows, output_csv)
@@ -135,14 +133,7 @@ def main() -> None:
         vols = volume_file(seg_path, labels)
         if args.out:
             _write_csv(
-                [
-                    {
-                        "filename": seg_path.name.removesuffix(".gz").removesuffix(
-                            ".nii"
-                        ),
-                        **vols,
-                    }
-                ],
+                [{"filename": strip_nifti_ext(seg_path.name), **vols}],
                 Path(args.out),
             )
         else:

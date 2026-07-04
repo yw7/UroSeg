@@ -1,5 +1,5 @@
 from __future__ import annotations
-from uroseg.models.base import SegModel, NNUNetSegModel
+from uroseg.models.base import SegModel
 from uroseg.models.prostate import Prostate
 from uroseg.models.bladder import Bladder
 

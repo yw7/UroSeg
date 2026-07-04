@@ -149,25 +149,16 @@ class SegModel:
     ) -> Path:
         """Single-file Python API: load → canonical+1mm → infer → post-process → save."""
         input_path = Path(input)
-        img_orig = Image.load(input_path)
-        img_1mm = img_orig.as_canonical().resample((1.0, 1.0, 1.0))
-        model_dir = _find_model_dir(self.name, _resolve_data_dir())
-        predictor = self.init_predictor(model_dir, fold=fold, device=device)
-        seg = self.predict_image(predictor, img_1mm)
-        if self.post_largest_component:
-            seg.data = largest_component(seg.data, binarize=True)
-        if not iso:
-            seg = transform_seg2image(seg, img_orig)
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = out_dir / input_path.name
-        save_nifti_seg(seg.data, seg.affine, seg.header, str(out_path))
+        model_dir = _find_model_dir(self.name, _resolve_data_dir())
+        predictor = self.init_predictor(model_dir, fold=fold, device=device)
+        self._predict_batch(predictor, [input_path], iso, dest_fn=lambda _: out_path)
         return out_path
 
-    def _predict_batch(
-        self, predictor, inputs: list, out_dir: Path, iso: bool, dest_fn
-    ) -> None:
-        """Inner loop shared by predict_dir and predict_cli."""
+    def _predict_batch(self, predictor, inputs: list, iso: bool, dest_fn) -> None:
+        """Inner loop shared by predict, predict_dir and predict_cli."""
         for inp in inputs:
             img_orig = Image.load(inp)
             img_1mm = img_orig.as_canonical().resample((1.0, 1.0, 1.0))
@@ -197,25 +188,20 @@ class SegModel:
         self._predict_batch(
             predictor,
             inputs,
-            output_dir,
             iso,
             dest_fn=lambda inp: output_dir / inp.name,
         )
 
     def _resolve_output(self, args, inputs: list) -> tuple:
         """Return (dest_fn, display_path) based on input/output args."""
-        from uroseg.utils.utils import build_output_path
+        from uroseg.utils.utils import build_output_path, strip_nifti_ext
 
         single = Path(args.img).is_file()
         out_arg = args.out
 
         if out_arg is None and single:
             inp = inputs[0]
-            name = inp.name
-            for ext in (".nii.gz", ".nii"):
-                if name.endswith(ext):
-                    name = name[: -len(ext)]
-                    break
+            name = strip_nifti_ext(inp.name)
             out_file = (
                 inp.parent
                 / f"{args.out_prefix}{name}{args.out_suffix}_{self.name}.nii.gz"
@@ -264,7 +250,6 @@ class SegModel:
         self._predict_batch(
             predictor,
             tqdm(filtered, desc=f"uroseg {self.name}", disable=args.quiet),
-            Path("."),
             args.iso,
             dest_fn=dest_fn,
         )

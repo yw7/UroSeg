@@ -1,9 +1,22 @@
 from __future__ import annotations
 import sys
 
+# Subcommand name → module exposing a main() that parses the remaining argv.
+_TOOL_MODULES = {
+    "map": "uroseg.tools.map_labels",
+    "resample": "uroseg.tools.resample",
+    "preview": "uroseg.tools.preview",
+    "crop": "uroseg.tools.crop",
+    "largest_component": "uroseg.tools.largest_component",
+    "reorient": "uroseg.tools.reorient",
+    "cpdir": "uroseg.tools.cpdir",
+    "transform_seg2image": "uroseg.tools.transform_seg2image",
+    "volume": "uroseg.tools.volume",
+}
+
 
 def main() -> None:
-    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "list"):
         from uroseg.tools.list_models import show_help
 
         show_help()
@@ -11,62 +24,17 @@ def main() -> None:
 
     cmd = sys.argv[1]
 
-    if cmd == "list":
-        from uroseg.tools.list_models import show_help
-
-        show_help()
-        return
-    elif cmd == "install":
+    if cmd == "install":
         sys.argv = sys.argv[:1] + sys.argv[2:]
         _run_install()
     elif cmd == "train":
         sys.argv = sys.argv[:1] + sys.argv[2:]
         _train_dispatch_wrapper()
-    elif cmd == "map":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.map_labels import main as run
+    elif cmd in _TOOL_MODULES:
+        import importlib
 
-        run()
-    elif cmd == "resample":
         sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.resample import main as run
-
-        run()
-    elif cmd == "preview":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.preview import main as run
-
-        run()
-    elif cmd == "crop":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.crop import main as run
-
-        run()
-    elif cmd == "largest_component":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.largest_component import main as run
-
-        run()
-    elif cmd == "reorient":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.reorient import main as run
-
-        run()
-    elif cmd == "cpdir":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.cpdir import main as run
-
-        run()
-    elif cmd == "transform_seg2image":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.transform_seg2image import main as run
-
-        run()
-    elif cmd == "volume":
-        sys.argv = sys.argv[:1] + sys.argv[2:]
-        from uroseg.tools.volume import main as run
-
-        run()
+        importlib.import_module(_TOOL_MODULES[cmd]).main()
     elif cmd.startswith("-"):
         print(f"Unknown option: {cmd}. Run 'uroseg --help' for help.", file=sys.stderr)
         sys.exit(1)
