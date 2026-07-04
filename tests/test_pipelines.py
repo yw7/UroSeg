@@ -81,7 +81,7 @@ def test_run_single_file_writes_labels_and_csv(tmp_path):
 
     FakePipeline().run(seg, out_dir)
 
-    assert (out_dir / "labels" / "scan.nii.gz").exists()
+    assert (out_dir / "seg" / "scan.nii.gz").exists()
     rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
     assert rows[0] == "filename,fake"
     assert rows[1] == "scan,8.0"
@@ -96,10 +96,30 @@ def test_run_directory_writes_one_row_per_file(tmp_path):
 
     FakePipeline().run(in_dir, out_dir)
 
-    assert (out_dir / "labels" / "a.nii.gz").exists()
-    assert (out_dir / "labels" / "b.nii.gz").exists()
+    assert (out_dir / "seg" / "a.nii.gz").exists()
+    assert (out_dir / "seg" / "b.nii.gz").exists()
     rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
     assert len(rows) == 3
+
+
+def test_run_creates_preview_by_default(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+
+    FakePipeline().run(seg, out_dir)
+
+    assert (out_dir / "preview" / "scan_ax_0.5.jpg").exists()
+
+
+def test_run_preview_false_skips_preview_folder(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+
+    FakePipeline().run(seg, out_dir, preview=False)
+
+    assert not (out_dir / "preview").exists()
 
 
 def _make_args(**overrides) -> argparse.Namespace:
@@ -115,6 +135,7 @@ def _make_args(**overrides) -> argparse.Namespace:
         overwrite=False,
         max_workers=1,
         quiet=True,
+        preview=True,
     )
     defaults.update(overrides)
     return argparse.Namespace(**defaults)
@@ -123,7 +144,7 @@ def _make_args(**overrides) -> argparse.Namespace:
 # ── Pipeline.run_cli / cli_main ──────────────────────────────────────────────
 
 
-def test_run_cli_redirects_out_to_labels_dir(tmp_path):
+def test_run_cli_redirects_out_to_seg_dir(tmp_path):
     seg = tmp_path / "scan.nii.gz"
     _make_seg(seg)
     out_dir = tmp_path / "out"
@@ -131,8 +152,8 @@ def test_run_cli_redirects_out_to_labels_dir(tmp_path):
 
     FakePipeline().run_cli(args)
 
-    assert (out_dir / "labels" / "scan.nii.gz").exists()
-    assert args.out == str(out_dir / "labels")
+    assert (out_dir / "seg" / "scan.nii.gz").exists()
+    assert args.out == str(out_dir / "seg")
     rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
     assert rows[1] == "scan,8.0"
 
@@ -145,8 +166,30 @@ def test_run_cli_defaults_out_to_cwd(tmp_path, monkeypatch):
 
     FakePipeline().run_cli(args)
 
-    assert (tmp_path / "labels" / "scan.nii.gz").exists()
+    assert (tmp_path / "seg" / "scan.nii.gz").exists()
     assert (tmp_path / "fake_volumes.csv").exists()
+
+
+def test_run_cli_creates_preview_by_default(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+    args = _make_args(img=str(seg), out=str(out_dir))
+
+    FakePipeline().run_cli(args)
+
+    assert (out_dir / "preview" / "scan_ax_0.5.jpg").exists()
+
+
+def test_run_cli_no_preview_skips_preview_folder(tmp_path):
+    seg = tmp_path / "scan.nii.gz"
+    _make_seg(seg)
+    out_dir = tmp_path / "out"
+    args = _make_args(img=str(seg), out=str(out_dir), preview=False)
+
+    FakePipeline().run_cli(args)
+
+    assert not (out_dir / "preview").exists()
 
 
 def test_cli_main_parses_args_and_runs(tmp_path):
@@ -157,7 +200,7 @@ def test_cli_main_parses_args_and_runs(tmp_path):
     with patch.object(sys, "argv", ["uroseg-fake", str(seg), str(out_dir), "--quiet"]):
         FakePipeline.cli_main()
 
-    assert (out_dir / "labels" / "scan.nii.gz").exists()
+    assert (out_dir / "seg" / "scan.nii.gz").exists()
     assert (out_dir / "fake_volumes.csv").exists()
 
 
@@ -231,7 +274,7 @@ def test_run_converts_nrrd_input_first(tmp_path):
     FakePipeline().run(src, out_dir)
 
     assert (out_dir / "nifti" / "scan.nii.gz").exists()
-    assert (out_dir / "labels" / "scan.nii.gz").exists()
+    assert (out_dir / "seg" / "scan.nii.gz").exists()
     assert not (out_dir / "dicom_metadata.csv").exists()
 
 
@@ -244,7 +287,7 @@ def test_run_converts_dicom_series_dir_and_writes_metadata_csv(tmp_path):
     FakePipeline().run(src, out_dir)
 
     assert (out_dir / "nifti" / "series_a.nii.gz").exists()
-    assert (out_dir / "labels" / "series_a.nii.gz").exists()
+    assert (out_dir / "seg" / "series_a.nii.gz").exists()
     csv_path = out_dir / "dicom_metadata.csv"
     assert csv_path.exists()
     rows = csv_path.read_text().splitlines()
@@ -283,6 +326,16 @@ def test_run_cli_converts_single_dicom_file(tmp_path):
     FakePipeline().run_cli(args)
 
     assert (out_dir / "nifti" / "slice.nii.gz").exists()
-    assert (out_dir / "labels" / "slice.nii.gz").exists()
+    assert (out_dir / "seg" / "slice.nii.gz").exists()
     rows = (out_dir / "dicom_metadata.csv").read_text().splitlines()
     assert len(rows) == 2  # header + 1 slice
+
+
+def test_prostate_pipeline_help_mentions_no_preview(capsys):
+    from uroseg.pipelines.prostate import main
+
+    with patch.object(sys, "argv", ["uroseg-prostate", "-h"]):
+        with pytest.raises(SystemExit) as exc:
+            main()
+    assert exc.value.code == 0
+    assert "--no-preview" in capsys.readouterr().out

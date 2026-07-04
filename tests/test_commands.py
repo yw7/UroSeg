@@ -419,6 +419,78 @@ def test_reorient_cli(img_file, tmp_path):
     assert (out / "img_ras.nii.gz").exists()
 
 
+# ── average4d ─────────────────────────────────────────────────────────────────
+
+
+def test_average4d_averages_last_axis():
+    from uroseg.tools.average4d import average4d
+    from uroseg.utils.image import Image
+
+    data = np.stack(
+        [np.full((4, 4, 4), 2.0), np.full((4, 4, 4), 4.0), np.full((4, 4, 4), 6.0)],
+        axis=-1,
+    )
+    img = Image(data=data, affine=np.eye(4), header=None)
+    result = average4d(img)
+    assert result.data.ndim == 3
+    assert result.data.shape == (4, 4, 4)
+    np.testing.assert_allclose(result.data, np.full((4, 4, 4), 4.0))
+
+
+def test_average4d_noop_for_3d():
+    from uroseg.tools.average4d import average4d
+    from uroseg.utils.image import Image
+
+    data = np.random.rand(4, 4, 4)
+    img = Image(data=data, affine=np.eye(4), header=None)
+    result = average4d(img)
+    assert result is img
+
+
+def test_average4d_file_produces_3d_output(tmp_path):
+    from uroseg.tools.average4d import average4d_file
+    from uroseg.utils.image import Image
+
+    data = np.stack([np.zeros((4, 4, 4)), np.ones((4, 4, 4))], axis=-1)
+    inp = tmp_path / "vol4d.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), inp)
+
+    out = tmp_path / "vol3d.nii.gz"
+    average4d_file(inp, out, overwrite=True)
+    assert out.exists()
+    result = Image.load(out)
+    assert result.data.ndim == 3
+    np.testing.assert_allclose(result.data, np.full((4, 4, 4), 0.5))
+
+
+def test_average4d_cli(tmp_path):
+    import subprocess
+    import sys
+
+    data = np.stack([np.zeros((4, 4, 4)), np.full((4, 4, 4), 2.0)], axis=-1)
+    inp = tmp_path / "vol4d.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), inp)
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "average4d",
+            "--img",
+            str(inp),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out / "vol4d.nii.gz").exists()
+
+
 # ── largest_component ─────────────────────────────────────────────────────────
 
 
@@ -1004,6 +1076,27 @@ def test_preview_file_different_origin_seg_resampled(tmp_path):
     )
 
 
+def test_preview_file_averages_4d_image(tmp_path):
+    """A 4D image input is averaged to 3D before slicing, instead of crashing."""
+    import nibabel as nib
+    from uroseg.tools.preview import preview_file
+
+    data_4d = np.stack(
+        [
+            np.zeros((20, 20, 20), dtype=np.int16),
+            np.full((20, 20, 20), 100, dtype=np.int16),
+        ],
+        axis=-1,
+    )
+    img_path = tmp_path / "img4d.nii.gz"
+    nib.save(nib.Nifti1Image(data_4d, np.eye(4)), img_path)
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    result = preview_file(img_path, out_dir, overwrite=True)
+    assert result.exists()
+
+
 def test_preview_contour_fewer_pixels_than_filled(img_file, seg_file):
     """contour=True colors only border pixels — fewer than filled mode."""
     from uroseg.tools.preview import preview
@@ -1147,6 +1240,74 @@ def test_preview_cli_with_seg(img_file, seg_file, tmp_path):
     assert (out / "img_preview_sag_0.5.jpg").exists()
 
 
+def test_preview_cli_seg_count_mismatch_exits_1(img_file, seg_file, tmp_path):
+    import shutil
+    import subprocess
+    import sys
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+    shutil.copy(img_file, img_dir / "b.nii.gz")
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "preview",
+            "--img",
+            str(img_dir),
+            "--seg",
+            str(seg_dir),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Mismatch" in result.stderr
+
+
+def test_preview_dir_seg_count_mismatch_returns_early(
+    img_file, seg_file, tmp_path, capsys
+):
+    """Test that preview_dir() returns early when seg count != img count."""
+    import shutil
+    from uroseg.tools.preview import preview_dir
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+    shutil.copy(img_file, img_dir / "b.nii.gz")
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+
+    # Call preview_dir directly; it should return without raising
+    preview_dir(str(img_dir), str(out), seg_dir=str(seg_dir))
+
+    # Check stderr for mismatch message
+    captured = capsys.readouterr()
+    assert "Mismatch" in captured.err
+    assert "2 images vs 1 segs" in captured.err
+
+    # Verify no output files were created
+    output_files = list(out.glob("*.jpg"))
+    assert len(output_files) == 0
+
+
 def test_preview_cli_orient_cor_sliceloc(img_file, tmp_path):
     """CLI --orient cor --sliceloc 0.3 produces correctly named output."""
     import subprocess
@@ -1208,6 +1369,18 @@ def test_preview_cli_label_text_right(img_file, seg_file, tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert (out / "img_preview_sag_0.5.jpg").exists()
+
+
+def test_preview_dir_quiet_suppresses_progress_bar(
+    img_file, seg_file, tmp_path, capsys
+):
+    from uroseg.tools.preview import preview_dir
+
+    out = tmp_path / "out"
+    preview_dir(img_file, out, seg_dir=seg_file, quiet=True)
+
+    assert (out / "img_sag_0.5.jpg").exists()
+    assert capsys.readouterr().err == ""
 
 
 # ── cpdir ─────────────────────────────────────────────────────────────────────
