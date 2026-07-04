@@ -281,3 +281,43 @@ def test_load_directory_multiple_series_raises(tmp_path):
         writer.Execute(sl)
     with pytest.raises(ValueError, match="Multiple DICOM series found"):
         Image.load(d / "a")
+
+
+def test_is_loadable_file_recognizes_nibabel_ext(tmp_path):
+    from uroseg.utils.image import is_loadable_file
+
+    path = tmp_path / "a.nii.gz"
+    path.write_text("x")
+    assert is_loadable_file(path) is True
+
+
+def test_is_loadable_file_recognizes_sitk_ext(tmp_path):
+    from uroseg.utils.image import is_loadable_file
+
+    path = tmp_path / "a.nrrd"
+    path.write_text("x")
+    assert is_loadable_file(path) is True
+
+
+def test_is_loadable_file_rejects_extensionless_dicom(tmp_path):
+    from uroseg.utils.image import is_loadable_file
+    from pydicom.dataset import FileDataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+
+    path = tmp_path / "noext"
+    file_meta = FileMetaDataset()
+    file_meta.MediaStorageSOPClassUID = generate_uid()
+    file_meta.MediaStorageSOPInstanceUID = generate_uid()
+    file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds = FileDataset(str(path), {}, file_meta=file_meta, preamble=b"\0" * 128)
+    ds.save_as(str(path), enforce_file_format=True)
+
+    assert is_loadable_file(path) is False
+
+
+def test_is_loadable_file_rejects_unsupported(tmp_path):
+    from uroseg.utils.image import is_loadable_file
+
+    path = tmp_path / "readme.txt"
+    path.write_text("not an image")
+    assert is_loadable_file(path) is False

@@ -27,6 +27,12 @@ _EXPECTED_TAGS = [
 ]
 
 
+def test_tags_is_public_and_matches_expected():
+    from uroseg.tools.dcminfo import TAGS
+
+    assert set(TAGS) == set(_EXPECTED_TAGS)
+
+
 def _make_dicom(path: Path, **tags) -> Path:
     file_meta = FileMetaDataset()
     file_meta.MediaStorageSOPClassUID = generate_uid()

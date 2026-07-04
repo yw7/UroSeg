@@ -6,7 +6,7 @@ from tqdm import tqdm
 
 from uroseg.utils.utils import add_common_args, write_csv
 
-_TAGS = [
+TAGS = [
     "PatientAge",
     "PatientSex",
     "PatientWeight",
@@ -27,12 +27,12 @@ _TAGS = [
     "PatientPosition",
     "BodyPartExamined",
 ]
-_CSV_FIELDNAMES = ["FilePath", *_TAGS]
+_CSV_FIELDNAMES = ["FilePath", *TAGS]
 
 
 def dcminfo(ds) -> dict[str, str]:
     """Extract the common tags from an already-loaded pydicom Dataset."""
-    return {tag: str(getattr(ds, tag)) if hasattr(ds, tag) else "" for tag in _TAGS}
+    return {tag: str(getattr(ds, tag)) if hasattr(ds, tag) else "" for tag in TAGS}
 
 
 def dcminfo_file(path: Path | str) -> dict[str, str]:

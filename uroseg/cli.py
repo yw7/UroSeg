@@ -15,6 +15,7 @@ _TOOL_MODULES = {
     "transform_seg2image": "uroseg.tools.transform_seg2image",
     "volume": "uroseg.tools.volume",
     "dcminfo": "uroseg.tools.dcminfo",
+    "convert": "uroseg.tools.convert",
 }
 
 

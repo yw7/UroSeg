@@ -56,6 +56,7 @@ def test_public_api_file_tools():
         "volume_file",
         "dcminfo_file",
         "cpdir_file",
+        "convert_file",
     ]:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
         assert callable(getattr(uroseg, name))
@@ -76,6 +77,7 @@ def test_public_api_dir_tools():
         "volume_dir",
         "dcminfo_dir",
         "cpdir_dir",
+        "convert_dir",
     ]:
         assert hasattr(uroseg, name), f"uroseg.{name} missing"
         assert callable(getattr(uroseg, name))
