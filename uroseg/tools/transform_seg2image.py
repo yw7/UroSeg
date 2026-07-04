@@ -171,6 +171,14 @@ def main() -> None:
         "--img", "-i", required=True, help="Reference image file or folder"
     )
     parser.add_argument("--out", "-o", required=True, help="Output seg folder")
+    parser.add_argument(
+        "--interpolation",
+        "-x",
+        default="nearest",
+        choices=["nearest", "linear", "label"],
+        help="Interpolation method: nearest (default), linear, or label "
+        "(for single-voxel landmarks — dilate→resample→place at CoM)",
+    )
     parser.add_argument("--out-suffix", default="", help="Output seg filename suffix")
     parser.add_argument("--out-prefix", default="", help="Output seg filename prefix")
     parser.add_argument(
@@ -194,20 +202,12 @@ def main() -> None:
         help="Only process images whose stem starts with this prefix",
     )
     parser.add_argument(
-        "--interpolation",
-        "-x",
-        default="nearest",
-        choices=["nearest", "linear", "label"],
-        help="Interpolation method: nearest (default), linear, or label "
-        "(for single-voxel landmarks — dilate→resample→place at CoM)",
-    )
-    add_common_args(parser)
-    parser.add_argument(
         "--flat",
         action="store_true",
         help="Write outputs flat into output dir; "
         "by default subdirectory structure is preserved",
     )
+    add_common_args(parser)
     args = parser.parse_args()
 
     segs = collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)

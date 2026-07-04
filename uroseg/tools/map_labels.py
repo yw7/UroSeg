@@ -135,18 +135,6 @@ def main() -> None:
         help="Label mapping: path to .json file OR space-separated key:value pairs "
         "(e.g. --map 1:2 3:0)",
     )
-    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
-    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
-    parser.add_argument(
-        "--seg-suffix",
-        default="",
-        help="Only process segs whose stem ends with this suffix",
-    )
-    parser.add_argument(
-        "--seg-prefix",
-        default="",
-        help="Only process segs whose stem starts with this prefix",
-    )
     parser.add_argument(
         "--keep-unmapped",
         action="store_true",
@@ -166,13 +154,25 @@ def main() -> None:
         help="Seg file or folder: non-zero values from this seg overwrite the output "
         "where it is zero",
     )
-    add_common_args(parser)
+    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
+    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
+    parser.add_argument(
+        "--seg-suffix",
+        default="",
+        help="Only process segs whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--seg-prefix",
+        default="",
+        help="Only process segs whose stem starts with this prefix",
+    )
     parser.add_argument(
         "--flat",
         action="store_true",
         help="Write outputs flat into output dir; "
         "by default subdirectory structure is preserved",
     )
+    add_common_args(parser)
     args = parser.parse_args()
 
     map_list = args.map

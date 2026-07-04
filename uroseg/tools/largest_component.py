@@ -186,18 +186,6 @@ def main() -> None:
         default=None,
         help="Label IDs to process (default: all non-zero)",
     )
-    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
-    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
-    parser.add_argument(
-        "--seg-suffix",
-        default="",
-        help="Only process segs whose stem ends with this suffix",
-    )
-    parser.add_argument(
-        "--seg-prefix",
-        default="",
-        help="Only process segs whose stem starts with this prefix",
-    )
     parser.add_argument(
         "--binarize",
         action="store_true",
@@ -212,13 +200,25 @@ def main() -> None:
         help="Dilate by N voxels before connected-component analysis, "
         "then mask back to original (default: 0 = no dilation)",
     )
-    add_common_args(parser)
+    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
+    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
+    parser.add_argument(
+        "--seg-suffix",
+        default="",
+        help="Only process segs whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--seg-prefix",
+        default="",
+        help="Only process segs whose stem starts with this prefix",
+    )
     parser.add_argument(
         "--flat",
         action="store_true",
         help="Write outputs flat into output dir; "
         "by default subdirectory structure is preserved",
     )
+    add_common_args(parser)
     args = parser.parse_args()
 
     pairs = build_pairs(

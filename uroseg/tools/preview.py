@@ -381,28 +381,6 @@ def main() -> None:
         "--seg", "-s", default=None, help="Input seg file or folder (optional)"
     )
     parser.add_argument("--out", "-o", required=True, help="Output folder")
-    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
-    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
-    parser.add_argument(
-        "--img-suffix",
-        default="",
-        help="Only process images whose stem ends with this suffix",
-    )
-    parser.add_argument(
-        "--img-prefix",
-        default="",
-        help="Only process images whose stem starts with this prefix",
-    )
-    parser.add_argument(
-        "--seg-suffix",
-        default="",
-        help="Only process segs whose stem ends with this suffix",
-    )
-    parser.add_argument(
-        "--seg-prefix",
-        default="",
-        help="Only process segs whose stem starts with this prefix",
-    )
     parser.add_argument(
         "--orient",
         "-t",
@@ -449,13 +427,35 @@ def main() -> None:
         dest="label_text_left",
         help="Text labels on the left: JSON file or space-separated label:text pairs",
     )
-    add_common_args(parser)
+    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
+    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
+    parser.add_argument(
+        "--img-suffix",
+        default="",
+        help="Only process images whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--img-prefix",
+        default="",
+        help="Only process images whose stem starts with this prefix",
+    )
+    parser.add_argument(
+        "--seg-suffix",
+        default="",
+        help="Only process segs whose stem ends with this suffix",
+    )
+    parser.add_argument(
+        "--seg-prefix",
+        default="",
+        help="Only process segs whose stem starts with this prefix",
+    )
     parser.add_argument(
         "--flat",
         action="store_true",
         help="Write outputs flat into output dir; "
         "by default subdirectory structure is preserved",
     )
+    add_common_args(parser)
     args = parser.parse_args()
 
     base_dir = Path(args.img) if not args.flat and Path(args.img).is_dir() else None

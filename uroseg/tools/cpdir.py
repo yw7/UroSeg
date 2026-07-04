@@ -84,13 +84,13 @@ def main() -> None:
         default="",
         help="Only process images whose stem starts with this prefix",
     )
-    add_common_args(parser)
     parser.add_argument(
         "--flat",
         action="store_true",
         help="Write outputs flat into output dir; "
         "by default subdirectory structure is preserved",
     )
+    add_common_args(parser)
     args = parser.parse_args()
 
     pairs = build_pairs(
