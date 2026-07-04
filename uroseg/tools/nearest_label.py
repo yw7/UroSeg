@@ -33,7 +33,7 @@ def nearest_label(
     """
     mask_source = data == label
     if not mask_source.any():
-        return data
+        return data.copy()
 
     present = set(np.unique(data).tolist())
     if labels is None:

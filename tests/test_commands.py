@@ -660,6 +660,7 @@ def test_nearest_label_source_absent_is_noop():
     data[1:3, 1:3, 1:3] = 2  # label 1 never appears
     result = nearest_label(data, label=1)
     assert np.array_equal(result, data)
+    assert result is not data
 
 
 def test_nearest_label_filters_absent_explicit_labels():
