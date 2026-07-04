@@ -341,6 +341,9 @@ def preview_dir(
         if seg_dir
         else [None] * len(imgs)
     )
+    if seg_dir and len(segs) != len(imgs):
+        print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
+        return
     base_dir = Path(img_dir) if keep_structure and Path(img_dir).is_dir() else None
     out = Path(output_dir)
     candidates = [
