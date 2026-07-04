@@ -1,8 +1,11 @@
 from __future__ import annotations
+import functools
 from pathlib import Path
 
+from tqdm.contrib.concurrent import process_map
+
 from uroseg.tools.dcminfo import TAGS, dcminfo_file, find_dicom_files
-from uroseg.utils.image import Image
+from uroseg.utils.image import Image, is_loadable_file
 from uroseg.utils.utils import strip_nifti_ext, write_csv
 
 _CSV_FIELDNAMES = ["Output", "FilePath", *TAGS]
@@ -68,3 +71,75 @@ def convert_file(
         )
 
     return output_path
+
+
+def contains_dicom(path: Path | str) -> bool:
+    """True if path is a DICOM file, or a directory containing any DICOM files."""
+    from pydicom.misc import is_dicom
+
+    path = Path(path)
+    if path.is_file():
+        return is_dicom(path)
+    return len(find_dicom_files(path)) > 0
+
+
+def _is_single_dicom_series(path: Path) -> bool:
+    import SimpleITK as sitk
+
+    series_ids = sitk.ImageSeriesReader().GetGDCMSeriesIDs(str(path))
+    return len(series_ids) == 1
+
+
+def _find_batch_items(input_dir: Path) -> list[Path]:
+    return sorted(
+        child
+        for child in input_dir.iterdir()
+        if child.is_dir() or is_loadable_file(child)
+    )
+
+
+def convert_dir(
+    input_dir: Path | str,
+    output_dir: Path | str,
+    out_csv: Path | str | None = None,
+    out_prefix: str = "",
+    out_suffix: str = "",
+    overwrite: bool = False,
+    quiet: bool = False,
+    n_jobs: int = 1,
+) -> None:
+    """Convert every item in input_dir to .nii.gz in output_dir.
+
+    input_dir is treated as a single DICOM series if it is one; otherwise
+    each top-level entry (subfolder or recognized file) is converted
+    independently.
+    """
+    input_dir, output_dir = Path(input_dir), Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    items = (
+        [input_dir]
+        if _is_single_dicom_series(input_dir)
+        else _find_batch_items(input_dir)
+    )
+
+    outputs = process_map(
+        functools.partial(
+            convert_file,
+            output=output_dir,
+            out_prefix=out_prefix,
+            out_suffix=out_suffix,
+            overwrite=overwrite,
+        ),
+        items,
+        max_workers=n_jobs,
+        disable=quiet,
+        desc="uroseg convert",
+    )
+
+    if out_csv is not None:
+        rows = [
+            row
+            for item, out in zip(items, outputs)
+            for row in _dicom_rows(item, out.name)
+        ]
+        write_csv(rows, Path(out_csv), fieldnames=_CSV_FIELDNAMES)

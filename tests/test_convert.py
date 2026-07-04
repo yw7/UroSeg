@@ -155,3 +155,108 @@ def test_convert_file_writes_header_only_csv_for_non_dicom(tmp_path):
     header = out_csv.read_text().splitlines()[0]
     assert header.split(",")[:2] == ["Output", "FilePath"]
     assert len(out_csv.read_text().splitlines()) == 1
+
+
+def test_convert_dir_treats_series_directory_as_one_item(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    data = np.zeros((3, 4, 5), dtype=np.int16)
+    src = _write_dicom_series(tmp_path / "series_a", data, "1.1.1")
+    out_dir = tmp_path / "out"
+
+    convert_dir(src, out_dir)
+
+    assert (out_dir / "series_a.nii.gz").exists()
+
+
+def test_convert_dir_batch_of_mixed_items(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    batch = tmp_path / "batch"
+    _write_dicom_series(
+        batch / "patientA", np.zeros((2, 3, 3), dtype=np.int16), "2.2.2"
+    )
+    _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    out_dir = tmp_path / "out"
+
+    convert_dir(batch, out_dir)
+
+    assert (out_dir / "patientA.nii.gz").exists()
+    assert (out_dir / "patientB.nii.gz").exists()
+
+
+def test_convert_dir_ignores_unsupported_files(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    batch = tmp_path / "batch"
+    _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    (batch / "readme.txt").write_text("not an image")
+    out_dir = tmp_path / "out"
+
+    convert_dir(batch, out_dir)
+
+    assert list(out_dir.glob("*.nii.gz")) == [out_dir / "patientB.nii.gz"]
+
+
+def test_convert_dir_combined_csv_has_provenance_and_skips_non_dicom(tmp_path):
+    from uroseg.tools.convert import convert_dir
+    import csv
+
+    batch = tmp_path / "batch"
+    _write_dicom_series(
+        batch / "patientA", np.zeros((2, 3, 3), dtype=np.int16), "2.2.2"
+    )
+    _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    out_dir = tmp_path / "out"
+    out_csv = tmp_path / "meta.csv"
+
+    convert_dir(batch, out_dir, out_csv=out_csv)
+
+    rows = list(csv.DictReader(out_csv.open()))
+    assert len(rows) == 2  # patientA has 2 dicom slices, patientB contributes 0 rows
+    assert {r["Output"] for r in rows} == {"patientA.nii.gz"}
+
+
+def test_convert_dir_skips_existing_items(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    batch = tmp_path / "batch"
+    _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    sentinel = out_dir / "patientB.nii.gz"
+    sentinel.write_text("sentinel")
+
+    convert_dir(batch, out_dir)
+    assert sentinel.read_text() == "sentinel"
+
+
+def test_contains_dicom_true_for_dicom_file(tmp_path):
+    from uroseg.tools.convert import contains_dicom
+
+    src = _make_dicom_slice(tmp_path / "slice.dcm", np.zeros((3, 3), dtype=np.int16))
+    assert contains_dicom(src) is True
+
+
+def test_contains_dicom_true_for_series_directory(tmp_path):
+    from uroseg.tools.convert import contains_dicom
+
+    src = _write_dicom_series(
+        tmp_path / "series_a", np.zeros((2, 3, 3), dtype=np.int16), "3.3.3"
+    )
+    assert contains_dicom(src) is True
+
+
+def test_contains_dicom_false_for_nrrd(tmp_path):
+    from uroseg.tools.convert import contains_dicom
+
+    src = _make_nrrd(tmp_path / "scan.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    assert contains_dicom(src) is False
+
+
+def test_contains_dicom_false_for_batch_dir_without_dicom(tmp_path):
+    from uroseg.tools.convert import contains_dicom
+
+    batch = tmp_path / "batch"
+    _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    assert contains_dicom(batch) is False
