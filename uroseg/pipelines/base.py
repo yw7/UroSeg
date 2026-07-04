@@ -35,7 +35,9 @@ class Pipeline:
             quiet=True,
         )
         if preview:
-            self._write_preview(input, labels_dir, output_dir, overwrite=True, quiet=True)
+            self._write_preview(
+                input, labels_dir, output_dir, overwrite=True, quiet=True
+            )
 
     def _write_preview(
         self,
