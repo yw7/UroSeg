@@ -260,3 +260,56 @@ def test_contains_dicom_false_for_batch_dir_without_dicom(tmp_path):
     batch = tmp_path / "batch"
     _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
     assert contains_dicom(batch) is False
+
+
+def test_convert_cli_single_file(tmp_path):
+    from uroseg.tools.convert import main
+    import sys
+
+    src = _make_nrrd(tmp_path / "scan.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    out_dir = tmp_path / "out"
+    sys.argv = ["convert", "--input", str(src), "--out", str(out_dir)]
+    main()
+    assert (out_dir / "scan.nii.gz").exists()
+
+
+def test_convert_cli_dicom_series_directory(tmp_path):
+    from uroseg.tools.convert import main
+    import sys
+
+    src = _write_dicom_series(
+        tmp_path / "series_a", np.zeros((2, 3, 3), dtype=np.int16), "4.4.4"
+    )
+    out_dir = tmp_path / "out"
+    sys.argv = ["convert", "--input", str(src), "--out", str(out_dir)]
+    main()
+    assert (out_dir / "series_a.nii.gz").exists()
+
+
+def test_convert_cli_batch_dir_with_csv(tmp_path):
+    from uroseg.tools.convert import main
+    import sys
+    import csv
+
+    batch = tmp_path / "batch"
+    _write_dicom_series(
+        batch / "patientA", np.zeros((2, 3, 3), dtype=np.int16), "5.5.5"
+    )
+    _make_nrrd(batch / "patientB.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    out_dir = tmp_path / "out"
+    out_csv = tmp_path / "meta.csv"
+    sys.argv = [
+        "convert",
+        "--input",
+        str(batch),
+        "--out",
+        str(out_dir),
+        "--out-csv",
+        str(out_csv),
+        "--quiet",
+    ]
+    main()
+    assert (out_dir / "patientA.nii.gz").exists()
+    assert (out_dir / "patientB.nii.gz").exists()
+    rows = list(csv.DictReader(out_csv.open()))
+    assert len(rows) == 2

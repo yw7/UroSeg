@@ -3,6 +3,7 @@ import numpy as np
 import nibabel as nib
 import pytest
 from uroseg.utils.image import Image
+from tests.test_cli import run_uroseg
 
 
 # ── shared fixtures ──────────────────────────────────────────────────────────
@@ -1680,3 +1681,17 @@ def test_crop_dir_img_and_seg_suffix(tmp_path):
     )
     assert (out_dir / "sub01_T1w.nii.gz").exists()
     assert not (out_dir / "sub01_T2w.nii.gz").exists()
+
+
+# ── convert ───────────────────────────────────────────────────────────────────
+
+
+def test_cli_dispatches_convert():
+    result = run_uroseg("convert", "--help")
+    assert result.returncode == 0
+    assert "--input" in result.stdout
+
+
+def test_help_contains_convert():
+    result = run_uroseg("--help")
+    assert "convert" in result.stdout

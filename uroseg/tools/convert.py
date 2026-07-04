@@ -1,4 +1,5 @@
 from __future__ import annotations
+import argparse
 import functools
 from pathlib import Path
 
@@ -6,7 +7,7 @@ from tqdm.contrib.concurrent import process_map
 
 from uroseg.tools.dcminfo import TAGS, dcminfo_file, find_dicom_files
 from uroseg.utils.image import Image, is_loadable_file
-from uroseg.utils.utils import strip_nifti_ext, write_csv
+from uroseg.utils.utils import add_common_args, strip_nifti_ext, write_csv
 
 _CSV_FIELDNAMES = ["Output", "FilePath", *TAGS]
 
@@ -143,3 +144,45 @@ def convert_dir(
             for row in _dicom_rows(item, out.name)
         ]
         write_csv(rows, Path(out_csv), fieldnames=_CSV_FIELDNAMES)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Convert DICOM (series or file), nrrd/nhdr, or other supported "
+        "formats to .nii.gz."
+    )
+    parser.add_argument("--input", "-i", required=True, help="Input file or folder")
+    parser.add_argument("--out", "-o", required=True, help="Output file or folder")
+    parser.add_argument(
+        "--out-csv", default=None, help="Write DICOM tag metadata to this CSV path"
+    )
+    parser.add_argument("--out-suffix", default="", help="Output filename suffix")
+    parser.add_argument("--out-prefix", default="", help="Output filename prefix")
+    add_common_args(parser)
+    args = parser.parse_args()
+
+    input_path = Path(args.input)
+    if input_path.is_dir() and not _is_single_dicom_series(input_path):
+        convert_dir(
+            input_path,
+            args.out,
+            out_csv=args.out_csv,
+            out_prefix=args.out_prefix,
+            out_suffix=args.out_suffix,
+            overwrite=args.overwrite,
+            quiet=args.quiet,
+            n_jobs=args.max_workers,
+        )
+    else:
+        convert_file(
+            input_path,
+            args.out,
+            out_suffix=args.out_suffix,
+            out_prefix=args.out_prefix,
+            out_csv=args.out_csv,
+            overwrite=args.overwrite,
+        )
+
+
+if __name__ == "__main__":
+    main()
