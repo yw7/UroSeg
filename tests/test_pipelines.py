@@ -69,7 +69,7 @@ def test_run_single_file_writes_labels_and_csv(tmp_path):
 
     FakePipeline().run(seg, out_dir)
 
-    assert (out_dir / "labels" / "scan.nii.gz").exists()
+    assert (out_dir / "seg" / "scan.nii.gz").exists()
     rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
     assert rows[0] == "filename,fake"
     assert rows[1] == "scan,8.0"
@@ -84,8 +84,8 @@ def test_run_directory_writes_one_row_per_file(tmp_path):
 
     FakePipeline().run(in_dir, out_dir)
 
-    assert (out_dir / "labels" / "a.nii.gz").exists()
-    assert (out_dir / "labels" / "b.nii.gz").exists()
+    assert (out_dir / "seg" / "a.nii.gz").exists()
+    assert (out_dir / "seg" / "b.nii.gz").exists()
     rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
     assert len(rows) == 3
 
@@ -132,7 +132,7 @@ def _make_args(**overrides) -> argparse.Namespace:
 # ── Pipeline.run_cli / cli_main ──────────────────────────────────────────────
 
 
-def test_run_cli_redirects_out_to_labels_dir(tmp_path):
+def test_run_cli_redirects_out_to_seg_dir(tmp_path):
     seg = tmp_path / "scan.nii.gz"
     _make_seg(seg)
     out_dir = tmp_path / "out"
@@ -140,8 +140,8 @@ def test_run_cli_redirects_out_to_labels_dir(tmp_path):
 
     FakePipeline().run_cli(args)
 
-    assert (out_dir / "labels" / "scan.nii.gz").exists()
-    assert args.out == str(out_dir / "labels")
+    assert (out_dir / "seg" / "scan.nii.gz").exists()
+    assert args.out == str(out_dir / "seg")
     rows = (out_dir / "fake_volumes.csv").read_text().splitlines()
     assert rows[1] == "scan,8.0"
 
@@ -154,7 +154,7 @@ def test_run_cli_defaults_out_to_cwd(tmp_path, monkeypatch):
 
     FakePipeline().run_cli(args)
 
-    assert (tmp_path / "labels" / "scan.nii.gz").exists()
+    assert (tmp_path / "seg" / "scan.nii.gz").exists()
     assert (tmp_path / "fake_volumes.csv").exists()
 
 
@@ -188,7 +188,7 @@ def test_cli_main_parses_args_and_runs(tmp_path):
     with patch.object(sys, "argv", ["uroseg-fake", str(seg), str(out_dir), "--quiet"]):
         FakePipeline.cli_main()
 
-    assert (out_dir / "labels" / "scan.nii.gz").exists()
+    assert (out_dir / "seg" / "scan.nii.gz").exists()
     assert (out_dir / "fake_volumes.csv").exists()
 
 
