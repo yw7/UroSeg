@@ -418,6 +418,78 @@ def test_reorient_cli(img_file, tmp_path):
     assert (out / "img_ras.nii.gz").exists()
 
 
+# ── average4d ─────────────────────────────────────────────────────────────────
+
+
+def test_average4d_averages_last_axis():
+    from uroseg.tools.average4d import average4d
+    from uroseg.utils.image import Image
+
+    data = np.stack(
+        [np.full((4, 4, 4), 2.0), np.full((4, 4, 4), 4.0), np.full((4, 4, 4), 6.0)],
+        axis=-1,
+    )
+    img = Image(data=data, affine=np.eye(4), header=None)
+    result = average4d(img)
+    assert result.data.ndim == 3
+    assert result.data.shape == (4, 4, 4)
+    np.testing.assert_allclose(result.data, np.full((4, 4, 4), 4.0))
+
+
+def test_average4d_noop_for_3d():
+    from uroseg.tools.average4d import average4d
+    from uroseg.utils.image import Image
+
+    data = np.random.rand(4, 4, 4)
+    img = Image(data=data, affine=np.eye(4), header=None)
+    result = average4d(img)
+    assert result is img
+
+
+def test_average4d_file_produces_3d_output(tmp_path):
+    from uroseg.tools.average4d import average4d_file
+    from uroseg.utils.image import Image
+
+    data = np.stack([np.zeros((4, 4, 4)), np.ones((4, 4, 4))], axis=-1)
+    inp = tmp_path / "vol4d.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), inp)
+
+    out = tmp_path / "vol3d.nii.gz"
+    average4d_file(inp, out, overwrite=True)
+    assert out.exists()
+    result = Image.load(out)
+    assert result.data.ndim == 3
+    np.testing.assert_allclose(result.data, np.full((4, 4, 4), 0.5))
+
+
+def test_average4d_cli(tmp_path):
+    import subprocess
+    import sys
+
+    data = np.stack([np.zeros((4, 4, 4)), np.full((4, 4, 4), 2.0)], axis=-1)
+    inp = tmp_path / "vol4d.nii.gz"
+    nib.save(nib.Nifti1Image(data, np.eye(4)), inp)
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "average4d",
+            "--img",
+            str(inp),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out / "vol4d.nii.gz").exists()
+
+
 # ── largest_component ─────────────────────────────────────────────────────────
 
 

@@ -3,6 +3,7 @@ import sys
 
 # Subcommand name → module exposing a main() that parses the remaining argv.
 _TOOL_MODULES = {
+    "average4d": "uroseg.tools.average4d",
     "map": "uroseg.tools.map_labels",
     "resample": "uroseg.tools.resample",
     "preview": "uroseg.tools.preview",
