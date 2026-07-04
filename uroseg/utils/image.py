@@ -18,6 +18,8 @@ class Image:
     @staticmethod
     def load(path: str | Path) -> Image:
         path = Path(path)
+        if path.is_dir():
+            return _load_dicom_series(path)
         name = path.name.lower()
         if name.endswith(_NIBABEL_EXTS):
             img = nib.load(str(path))
@@ -129,6 +131,23 @@ def _load_via_sitk(path: Path) -> Image:
     import SimpleITK as sitk
 
     return _sitk_to_image(sitk.ReadImage(str(path)))
+
+
+def _load_dicom_series(dir_path: Path) -> Image:
+    import SimpleITK as sitk
+
+    reader = sitk.ImageSeriesReader()
+    series_ids = reader.GetGDCMSeriesIDs(str(dir_path))
+    if len(series_ids) == 0:
+        raise ValueError(f"No DICOM series found in {dir_path}")
+    if len(series_ids) > 1:
+        raise ValueError(
+            f"Multiple DICOM series found in {dir_path} ({len(series_ids)}); "
+            "split them into separate folders before loading."
+        )
+    file_names = reader.GetGDCMSeriesFileNames(str(dir_path), series_ids[0])
+    reader.SetFileNames(file_names)
+    return _sitk_to_image(reader.Execute())
 
 
 def save_nifti_image(data: np.ndarray, affine: np.ndarray, header, path) -> None:

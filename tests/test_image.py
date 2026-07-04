@@ -177,3 +177,67 @@ def test_load_unsupported_extension_raises(tmp_path):
     path.write_text("not an image")
     with pytest.raises(ValueError, match="Unsupported file extension"):
         Image.load(path)
+
+
+def _write_dicom_series(tmp_path, folder_name, data, spacing, origin, series_uid):
+    """data must be given in SimpleITK's (z, y, x) array order; writes one .dcm per z-slice."""
+    vol = sitk.GetImageFromArray(data)
+    vol.SetSpacing(spacing)
+    vol.SetOrigin(origin)
+    d = tmp_path / folder_name
+    d.mkdir()
+    writer = sitk.ImageFileWriter()
+    writer.KeepOriginalImageUIDOn()
+    for i in range(vol.GetDepth()):
+        sl = vol[:, :, i]
+        sl.SetMetaData("0020|000e", series_uid)
+        sl.SetMetaData("0020|0013", str(i))
+        position = vol.TransformIndexToPhysicalPoint((0, 0, i))
+        sl.SetMetaData("0020|0032", "\\".join(str(v) for v in position))
+        sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
+        writer.SetFileName(str(d / f"slice{i:03d}.dcm"))
+        writer.Execute(sl)
+    return d
+
+
+def test_load_dicom_series_directory(tmp_path):
+    data = np.random.randint(0, 1000, (5, 10, 12)).astype(np.int16)  # (z, y, x)
+    d = _write_dicom_series(
+        tmp_path, "series", data, spacing=(0.5, 0.6, 2.0), origin=(1.0, 2.0, 3.0),
+        series_uid="1.2.3.4.5",
+    )
+    img = Image.load(d)
+    assert img.data.shape == (12, 10, 5)  # (x, y, z)
+    np.testing.assert_array_equal(img.data, data.transpose(2, 1, 0))
+    assert img.header.get_zooms() == pytest.approx((0.5, 0.6, 2.0))
+    assert img.affine[:3, 3] == pytest.approx((-1.0, -2.0, 3.0))
+
+
+def test_load_directory_no_series_raises(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(ValueError, match="No DICOM series found"):
+        Image.load(empty)
+
+
+def test_load_directory_multiple_series_raises(tmp_path):
+    data = np.zeros((2, 4, 4), dtype=np.int16)
+    d = tmp_path / "multi"
+    d.mkdir()
+    _write_dicom_series(d, "a", data, (1.0, 1.0, 1.0), (0.0, 0.0, 0.0), "1.1.1")
+    # write the second series directly into the same folder as the first
+    vol = sitk.GetImageFromArray(data)
+    vol.SetSpacing((1.0, 1.0, 1.0))
+    vol.SetOrigin((0.0, 0.0, 0.0))
+    writer = sitk.ImageFileWriter()
+    writer.KeepOriginalImageUIDOn()
+    for i in range(vol.GetDepth()):
+        sl = vol[:, :, i]
+        sl.SetMetaData("0020|000e", "2.2.2")
+        sl.SetMetaData("0020|0013", str(i))
+        sl.SetMetaData("0020|0032", "\\".join(str(v) for v in vol.TransformIndexToPhysicalPoint((0, 0, i))))
+        sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
+        writer.SetFileName(str(d / "a" / f"other{i:03d}.dcm"))
+        writer.Execute(sl)
+    with pytest.raises(ValueError, match="Multiple DICOM series found"):
+        Image.load(d / "a")
