@@ -9,6 +9,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 from uroseg.utils.image import Image, save_nifti_seg
+from uroseg.tools.average4d import average4d
 from uroseg.tools.transform_seg2image import transform_seg2image
 from uroseg.tools.largest_component import largest_component
 from uroseg.tools.nearest_label import nearest_label
@@ -189,7 +190,7 @@ class SegModel:
     def _predict_batch(self, predictor, inputs: list, iso: bool, dest_fn) -> None:
         """Inner loop shared by predict, predict_dir and predict_cli."""
         for inp in inputs:
-            img_orig = Image.load(inp)
+            img_orig = average4d(Image.load(inp))
             img_1mm = img_orig.as_canonical().resample((1.0, 1.0, 1.0))
             seg = self.predict_image(predictor, img_1mm)
             if self.post_largest_component:
