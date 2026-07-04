@@ -1,0 +1,157 @@
+from __future__ import annotations
+from pathlib import Path
+
+import numpy as np
+import nibabel as nib
+import SimpleITK as sitk
+
+
+def _make_nrrd(path: Path, data: np.ndarray, spacing=(1.0, 1.0, 1.0)) -> Path:
+    """data must be given in SimpleITK's (z, y, x) array order."""
+    img = sitk.GetImageFromArray(data)
+    img.SetSpacing(spacing)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sitk.WriteImage(img, str(path))
+    return path
+
+
+def _make_dicom_slice(path: Path, data: np.ndarray, series_uid: str = "1.2.3") -> Path:
+    """A single valid DICOM slice, readable by both SimpleITK and pydicom.
+
+    data must be given in SimpleITK's (y, x) array order.
+    """
+    vol = sitk.GetImageFromArray(data[np.newaxis, ...])
+    sl = vol[:, :, 0]
+    sl.SetMetaData("0020|000e", series_uid)
+    sl.SetMetaData("0020|0013", "0")
+    sl.SetMetaData("0020|0032", "0\\0\\0")
+    sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    writer = sitk.ImageFileWriter()
+    writer.KeepOriginalImageUIDOn()
+    writer.SetFileName(str(path))
+    writer.Execute(sl)
+    return path
+
+
+def _write_dicom_series(folder: Path, data: np.ndarray, series_uid: str) -> Path:
+    """data must be given in SimpleITK's (z, y, x) array order; one .dcm per z-slice."""
+    vol = sitk.GetImageFromArray(data)
+    folder.mkdir(parents=True, exist_ok=True)
+    writer = sitk.ImageFileWriter()
+    writer.KeepOriginalImageUIDOn()
+    for i in range(vol.GetDepth()):
+        sl = vol[:, :, i]
+        sl.SetMetaData("0020|000e", series_uid)
+        sl.SetMetaData("0020|0013", str(i))
+        sl.SetMetaData("0020|0032", f"0\\0\\{i}")
+        sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
+        writer.SetFileName(str(folder / f"slice{i:03d}.dcm"))
+        writer.Execute(sl)
+    return folder
+
+
+def test_convert_file_nrrd_to_nifti(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.arange(2 * 3 * 4).reshape(2, 3, 4).astype(np.int16)
+    src = _make_nrrd(tmp_path / "scan.nrrd", data)
+    out = convert_file(src, tmp_path / "out")
+
+    assert out == tmp_path / "out" / "scan.nii.gz"
+    assert out.exists()
+    loaded = nib.load(str(out))
+    np.testing.assert_array_equal(
+        np.asanyarray(loaded.dataobj), data.transpose(2, 1, 0)
+    )
+
+
+def test_convert_file_single_dicom_slice(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.arange(5 * 6).reshape(5, 6).astype(np.int16)
+    src = _make_dicom_slice(tmp_path / "slice.dcm", data)
+    out = convert_file(src, tmp_path / "out")
+
+    assert out == tmp_path / "out" / "slice.nii.gz"
+    assert out.exists()
+
+
+def test_convert_file_dicom_series_directory(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.zeros((3, 4, 5), dtype=np.int16)
+    src = _write_dicom_series(tmp_path / "series_a", data, "1.1.1")
+    out = convert_file(src, tmp_path / "out")
+
+    assert out == tmp_path / "out" / "series_a.nii.gz"
+    assert out.exists()
+
+
+def test_convert_file_explicit_output_path(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.zeros((2, 2, 2), dtype=np.int16)
+    src = _make_nrrd(tmp_path / "scan.nrrd", data)
+    out = convert_file(src, tmp_path / "renamed.nii.gz")
+
+    assert out == tmp_path / "renamed.nii.gz"
+    assert out.exists()
+
+
+def test_convert_file_skips_existing_by_default(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.zeros((2, 2, 2), dtype=np.int16)
+    src = _make_nrrd(tmp_path / "scan.nrrd", data)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    sentinel = out_dir / "scan.nii.gz"
+    sentinel.write_text("sentinel")
+
+    out = convert_file(src, out_dir)
+    assert out.read_text() == "sentinel"
+
+
+def test_convert_file_overwrite(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.zeros((2, 2, 2), dtype=np.int16)
+    src = _make_nrrd(tmp_path / "scan.nrrd", data)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    sentinel = out_dir / "scan.nii.gz"
+    sentinel.write_text("sentinel")
+
+    out = convert_file(src, out_dir, overwrite=True)
+    assert out.read_bytes() != b"sentinel"
+
+
+def test_convert_file_writes_metadata_csv_for_dicom(tmp_path):
+    from uroseg.tools.convert import convert_file
+    import csv
+
+    data = np.arange(4 * 4).reshape(4, 4).astype(np.int16)
+    src = _make_dicom_slice(tmp_path / "slice.dcm", data)
+    out_csv = tmp_path / "meta.csv"
+
+    convert_file(src, tmp_path / "out", out_csv=out_csv)
+
+    rows = list(csv.DictReader(out_csv.open()))
+    assert len(rows) == 1
+    assert rows[0]["Output"] == "slice.nii.gz"
+    assert rows[0]["FilePath"] == "slice.dcm"
+
+
+def test_convert_file_writes_header_only_csv_for_non_dicom(tmp_path):
+    from uroseg.tools.convert import convert_file
+
+    data = np.zeros((2, 2, 2), dtype=np.int16)
+    src = _make_nrrd(tmp_path / "scan.nrrd", data)
+    out_csv = tmp_path / "meta.csv"
+
+    convert_file(src, tmp_path / "out", out_csv=out_csv)
+
+    header = out_csv.read_text().splitlines()[0]
+    assert header.split(",")[:2] == ["Output", "FilePath"]
+    assert len(out_csv.read_text().splitlines()) == 1
