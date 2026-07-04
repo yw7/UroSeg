@@ -1,9 +1,21 @@
 from __future__ import annotations
+import locale
 from pathlib import Path
 
 import numpy as np
 import nibabel as nib
+import pytest
 import SimpleITK as sitk
+
+
+@pytest.fixture(autouse=True)
+def _restore_locale():
+    """GDCM's DICOM writer mutates the process-wide C locale to "C" as a side
+    effect, which breaks unrelated subprocess text-mode decoding in later
+    tests. Restore whatever locale was active before each test."""
+    original = locale.setlocale(locale.LC_ALL)
+    yield
+    locale.setlocale(locale.LC_ALL, original)
 
 
 def _make_nrrd(path: Path, data: np.ndarray, spacing=(1.0, 1.0, 1.0)) -> Path:
