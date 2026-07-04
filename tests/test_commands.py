@@ -608,6 +608,72 @@ def test_largest_component_dilate_cli(seg_file, tmp_path):
     assert (out / "seg_lc.nii.gz").exists()
 
 
+# ── nearest_label ─────────────────────────────────────────────────────────────
+
+
+def test_nearest_label_maps_to_closest():
+    from uroseg.tools.nearest_label import nearest_label
+
+    data = np.zeros((1, 1, 20), dtype=np.int16)
+    data[0, 0, 0] = 2  # destination label, near
+    data[0, 0, 19] = 3  # destination label, far
+    data[0, 0, 3] = 1  # source label, closer to label 2
+    result = nearest_label(data, label=1)
+    assert result[0, 0, 3] == 2
+
+
+def test_nearest_label_tie_break_defaults_to_ascending():
+    from uroseg.tools.nearest_label import nearest_label
+
+    data = np.zeros((1, 1, 11), dtype=np.int16)
+    data[0, 0, 0] = 2
+    data[0, 0, 10] = 3
+    data[0, 0, 5] = 1  # equidistant (5 voxels) from both 2 and 3
+    result = nearest_label(data, label=1)
+    assert result[0, 0, 5] == 2
+
+
+def test_nearest_label_tie_break_custom_priority():
+    from uroseg.tools.nearest_label import nearest_label
+
+    data = np.zeros((1, 1, 11), dtype=np.int16)
+    data[0, 0, 0] = 2
+    data[0, 0, 10] = 3
+    data[0, 0, 5] = 1  # equidistant from both 2 and 3
+    result = nearest_label(data, label=1, labels=[3, 2])
+    assert result[0, 0, 5] == 3
+
+
+def test_nearest_label_raises_when_no_candidates():
+    from uroseg.tools.nearest_label import nearest_label
+
+    data = np.zeros((5, 5, 5), dtype=np.int16)
+    data[1:3, 1:3, 1:3] = 1  # only label present
+    with pytest.raises(ValueError):
+        nearest_label(data, label=1)
+
+
+def test_nearest_label_source_absent_is_noop():
+    from uroseg.tools.nearest_label import nearest_label
+
+    data = np.zeros((5, 5, 5), dtype=np.int16)
+    data[1:3, 1:3, 1:3] = 2  # label 1 never appears
+    result = nearest_label(data, label=1)
+    assert np.array_equal(result, data)
+
+
+def test_nearest_label_filters_absent_explicit_labels():
+    from uroseg.tools.nearest_label import nearest_label
+
+    data = np.zeros((1, 1, 20), dtype=np.int16)
+    data[0, 0, 0] = 2  # destination label, near
+    data[0, 0, 3] = 1  # source label
+    # label 3 is requested but never present in data -> silently dropped,
+    # leaving only label 2 as a candidate.
+    result = nearest_label(data, label=1, labels=[3, 2])
+    assert result[0, 0, 3] == 2
+
+
 # ── crop_image2seg ────────────────────────────────────────────────────────────
 
 
