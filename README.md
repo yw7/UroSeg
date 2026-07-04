@@ -43,20 +43,29 @@ pip install -e .
 
 ## Predict
 
-```bash
-# Single file — output written to segs/scan.nii.gz
-uroseg prostate scan.nii.gz segs/
-uroseg bladder  scan.nii.gz segs/
+`uroseg <model>` runs the full pipeline: segment, then compute volumes.
 
-# Whole folder
-uroseg prostate mri_dir/ segs/
+```bash
+# Single file — writes out/labels/scan.nii.gz + out/prostate_volumes.csv
+uroseg prostate scan.nii.gz out/
+uroseg bladder  scan.nii.gz out/
+
+# Whole folder — one CSV row per file
+uroseg prostate mri_dir/ out/
 
 # Keep output in 1mm isotropic space instead of resampling back to input
-uroseg prostate scan.nii.gz segs/ --iso
+uroseg prostate scan.nii.gz out/ --iso
 
 # CPU / Apple Silicon
-uroseg prostate scan.nii.gz segs/ --device cpu
-uroseg prostate scan.nii.gz segs/ --device mps
+uroseg prostate scan.nii.gz out/ --device cpu
+uroseg prostate scan.nii.gz out/ --device mps
+```
+
+For raw segmentation only (no volumes CSV), use `uroseg predict <model>`:
+
+```bash
+uroseg predict prostate scan.nii.gz segs/
+uroseg predict bladder  scan.nii.gz segs/
 ```
 
 ---
@@ -113,9 +122,12 @@ All tools accept `--overwrite`, `--max-workers N`, and `--quiet`.
 ```python
 import uroseg
 
-# Predict
+# Predict (raw segmentation only)
 uroseg.Prostate().predict('scan.nii.gz', 'segs/')
 uroseg.Bladder().predict('scan.nii.gz', 'segs/')
+
+# Pipeline (segment + volumes)
+uroseg.ProstatePipeline().run('scan.nii.gz', 'out/')
 
 # Volume
 vols = uroseg.volume('seg.nii.gz', {'prostate': [1, 2, 3], 'prostate_tz': 2})
@@ -192,7 +204,32 @@ Generates `dataset.json`, runs `nnUNetv2_plan_and_preprocess` and `nnUNetv2_trai
 ~/uroseg/<name>/<release_tag>/
 ```
 
-### 5. Contribute
+### 5. Add a Pipeline (optional)
+
+Give the model a `uroseg <name>` command that segments and computes volumes
+in one step:
+
+```python
+# uroseg/pipelines/kidney.py
+from uroseg.pipelines.base import Pipeline
+from uroseg.models.kidney import Kidney
+
+class KidneyPipeline(Pipeline):
+    model = Kidney()
+
+def main():
+    KidneyPipeline.cli_main()
+```
+
+Register in `uroseg/pipelines/__init__.py`:
+
+```python
+from uroseg.pipelines.kidney import KidneyPipeline
+
+_REGISTRY = {cls.model.name: cls for cls in [ProstatePipeline, BladderPipeline, KidneyPipeline]}
+```
+
+### 6. Contribute
 
 1. Upload trained weights zip to a GitHub Release
 2. Set `weights_url` in the model class
