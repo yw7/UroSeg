@@ -128,6 +128,28 @@ class SegModel:
             _extract_zip(zip_path, dest)
         print(f"  Done. Weights installed at {dest}")
 
+    def _resolve_model_dir(self, data_dir: Path, auto_install: bool = False) -> Path:
+        """Return the weights dir matching this model's current weights_url.
+
+        Unlike _find_model_dir (which just picks the newest release folder
+        present on disk), this checks the exact release id encoded in
+        weights_url so a code update to a newer release is detected even if
+        an older release is already installed.
+        """
+        if not self.weights_url:
+            return _find_model_dir(self.name, data_dir)
+        release_id = _extract_release_id(self.weights_url)
+        expected_dir = data_dir / self.name / release_id
+        if not expected_dir.exists():
+            if not auto_install:
+                raise FileNotFoundError(
+                    f"Model '{self.name}' not installed at version {release_id}.\n"
+                    f"Run: uroseg install --model {self.name}"
+                )
+            print(f"Model '{self.name}' not installed or out of date — downloading...")
+            self.install(data_dir)
+        return expected_dir
+
     def init_predictor(self, model_dir: Path, fold: int = 0, device: str = "cuda"):
         raise NotImplementedError(
             f"{self.__class__.__name__} does not implement init_predictor()"
@@ -152,7 +174,7 @@ class SegModel:
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = out_dir / input_path.name
-        model_dir = _find_model_dir(self.name, _resolve_data_dir())
+        model_dir = self._resolve_model_dir(_resolve_data_dir())
         predictor = self.init_predictor(model_dir, fold=fold, device=device)
         self._predict_batch(predictor, [input_path], iso, dest_fn=lambda _: out_path)
         return out_path
@@ -183,7 +205,7 @@ class SegModel:
         inputs = collect_niftis(Path(input_dir))
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-        model_dir = _find_model_dir(self.name, _resolve_data_dir())
+        model_dir = self._resolve_model_dir(_resolve_data_dir())
         predictor = self.init_predictor(model_dir, fold=fold, device=device)
         self._predict_batch(
             predictor,
@@ -228,16 +250,11 @@ class SegModel:
         )
 
     def predict_cli(self, args) -> None:
-        """CLI prediction: auto-install, tqdm progress, predictor init once."""
+        """CLI prediction: auto-install (or update to the pinned release), tqdm progress, predictor init once."""
         from uroseg.utils.utils import collect_niftis, resolve_data_path
 
         data_path = resolve_data_path(args.data_dir)
-        try:
-            model_dir = _find_model_dir(self.name, data_path)
-        except FileNotFoundError:
-            print(f"Model '{self.name}' not installed — downloading...")
-            self.install(data_path)
-            model_dir = _find_model_dir(self.name, data_path)
+        model_dir = self._resolve_model_dir(data_path, auto_install=True)
         inputs = collect_niftis(args.img)
         if not inputs:
             print(f"No NIfTI files found in {args.img}", file=sys.stderr)

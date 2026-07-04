@@ -109,6 +109,12 @@ def test_predict_cli_no_tempdir(tmp_path):
     fake_seg = np.zeros((4, 4, 4), dtype=np.uint8)
     model = Prostate()
 
+    from uroseg.models.base import _extract_release_id
+
+    (tmp_path / "prostate" / _extract_release_id(Prostate.weights_url)).mkdir(
+        parents=True
+    )
+
     tempdir_calls = []
     original_tempdir = tempfile_mod.TemporaryDirectory
 
@@ -125,7 +131,6 @@ def test_predict_cli_no_tempdir(tmp_path):
                 fake_seg, np.eye(4), nib.Nifti1Image(fake_seg, np.eye(4)).header
             ),
         ),
-        patch("uroseg.models.base._find_model_dir", return_value=tmp_path),
         patch("tempfile.TemporaryDirectory", side_effect=tracking_tempdir),
     ):
         model.predict_cli(args)
@@ -163,6 +168,12 @@ def test_predict_cli_init_predictor_called_once(tmp_path):
     model = Prostate()
     init_calls = []
 
+    from uroseg.models.base import _extract_release_id
+
+    (tmp_path / "prostate" / _extract_release_id(Prostate.weights_url)).mkdir(
+        parents=True
+    )
+
     def fake_init(model_dir, fold=0, device="cuda"):
         init_calls.append(1)
         return MagicMock()
@@ -176,7 +187,6 @@ def test_predict_cli_init_predictor_called_once(tmp_path):
                 fake_seg, np.eye(4), nib.Nifti1Image(fake_seg, np.eye(4)).header
             ),
         ),
-        patch("uroseg.models.base._find_model_dir", return_value=tmp_path),
     ):
         model.predict_cli(args)
 
@@ -212,22 +222,16 @@ def test_predict_cli_auto_installs_if_missing(tmp_path):
     model = Prostate()
     installed = []
 
+    from uroseg.models.base import _extract_release_id
+
+    release_id = _extract_release_id(Prostate.weights_url)
+
     def fake_install(data_dir):
         installed.append(data_dir)
-        (data_dir / "prostate" / "r0").mkdir(parents=True)
-
-    fake_model_dir = MagicMock()
+        (data_dir / "prostate" / release_id).mkdir(parents=True)
 
     with (
         patch.object(model, "install", side_effect=fake_install),
-        patch(
-            "uroseg.models.base._find_model_dir",
-            side_effect=[
-                FileNotFoundError("not found"),
-                fake_model_dir,
-                fake_model_dir,
-            ],
-        ),
         patch.object(model, "init_predictor", return_value=MagicMock()),
         patch.object(
             model,
@@ -270,6 +274,12 @@ def test_predict_cli_single_file_no_out_auto_names(tmp_path):
     fake_seg = np.zeros((4, 4, 4), dtype=np.uint8)
     model = Prostate()
 
+    from uroseg.models.base import _extract_release_id
+
+    (tmp_path / "prostate" / _extract_release_id(Prostate.weights_url)).mkdir(
+        parents=True
+    )
+
     with (
         patch.object(model, "init_predictor", return_value=MagicMock()),
         patch.object(
@@ -279,7 +289,6 @@ def test_predict_cli_single_file_no_out_auto_names(tmp_path):
                 fake_seg, np.eye(4), nib.Nifti1Image(fake_seg, np.eye(4)).header
             ),
         ),
-        patch("uroseg.models.base._find_model_dir", return_value=tmp_path),
     ):
         model.predict_cli(args)
 
@@ -314,6 +323,12 @@ def test_predict_cli_single_file_out_adds_extension(tmp_path):
     fake_seg = np.zeros((4, 4, 4), dtype=np.uint8)
     model = Prostate()
 
+    from uroseg.models.base import _extract_release_id
+
+    (tmp_path / "prostate" / _extract_release_id(Prostate.weights_url)).mkdir(
+        parents=True
+    )
+
     with (
         patch.object(model, "init_predictor", return_value=MagicMock()),
         patch.object(
@@ -323,7 +338,6 @@ def test_predict_cli_single_file_out_adds_extension(tmp_path):
                 fake_seg, np.eye(4), nib.Nifti1Image(fake_seg, np.eye(4)).header
             ),
         ),
-        patch("uroseg.models.base._find_model_dir", return_value=tmp_path),
     ):
         model.predict_cli(args)
 

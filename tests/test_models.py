@@ -27,6 +27,75 @@ def test_find_model_dir_not_found(tmp_path):
         _find_model_dir("nonexistent", tmp_path)
 
 
+def test_resolve_model_dir_uses_exact_release_from_weights_url(tmp_path):
+    """_resolve_model_dir must pick the release pinned by weights_url, not just the newest on disk."""
+    from uroseg.models.base import SegModel
+
+    class M(SegModel):
+        name = "x"
+        description = ""
+        weights_url = "https://h/releases/download/r2/x.zip"
+        labels = {}
+
+    (tmp_path / "x" / "r1").mkdir(parents=True)  # older release, already installed
+    (tmp_path / "x" / "r2").mkdir(parents=True)  # matches weights_url
+
+    result = M()._resolve_model_dir(tmp_path)
+    assert result.name == "r2"
+
+
+def test_resolve_model_dir_raises_when_pinned_release_missing(tmp_path):
+    """Without auto_install, a stale/missing pinned release raises instead of using an old one."""
+    from uroseg.models.base import SegModel
+
+    class M(SegModel):
+        name = "x"
+        description = ""
+        weights_url = "https://h/releases/download/r2/x.zip"
+        labels = {}
+
+    (tmp_path / "x" / "r1").mkdir(parents=True)  # only the old release is present
+
+    with pytest.raises(FileNotFoundError):
+        M()._resolve_model_dir(tmp_path)
+
+
+def test_resolve_model_dir_auto_installs_pinned_release(tmp_path):
+    """With auto_install=True, a missing pinned release is downloaded via install()."""
+    from uroseg.models.base import SegModel
+
+    class M(SegModel):
+        name = "x"
+        description = ""
+        weights_url = "https://h/releases/download/r2/x.zip"
+        labels = {}
+
+    (tmp_path / "x" / "r1").mkdir(parents=True)  # stale release already present
+
+    def fake_install(self, data_dir):
+        (data_dir / "x" / "r2").mkdir(parents=True)
+
+    with patch.object(SegModel, "install", fake_install):
+        result = M()._resolve_model_dir(tmp_path, auto_install=True)
+    assert result.name == "r2"
+
+
+def test_resolve_model_dir_falls_back_to_find_model_dir_when_no_url(tmp_path):
+    """Models without a weights_url keep using _find_model_dir's newest-on-disk logic."""
+    from uroseg.models.base import SegModel
+
+    class M(SegModel):
+        name = "x"
+        description = ""
+        weights_url = ""
+        labels = {}
+
+    (tmp_path / "x" / "r1").mkdir(parents=True)
+
+    result = M()._resolve_model_dir(tmp_path)
+    assert result.name == "r1"
+
+
 def test_segmodel_install_skips_when_no_url(tmp_path, capsys):
     from uroseg.models.base import SegModel
 
