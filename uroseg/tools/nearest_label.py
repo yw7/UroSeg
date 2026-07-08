@@ -6,14 +6,13 @@ from pathlib import Path
 
 import numpy as np
 import scipy.ndimage as ndi
-from tqdm.contrib.concurrent import process_map
 
+from uroseg.utils.batch import has_failures, run_map
 from uroseg.utils.image import Image, save_nifti_seg
 from uroseg.utils.utils import (
     add_common_args,
     build_output_path,
     build_pairs,
-    unzip2,
 )
 
 
@@ -122,18 +121,16 @@ def nearest_label_dir(
         prefix=seg_prefix,
         keep_structure=keep_structure,
     )
-    in_paths, out_paths = unzip2(pairs)
-    process_map(
+    run_map(
         functools.partial(
             nearest_label_file,
             label=label,
             labels=labels,
             overwrite=overwrite,
         ),
-        in_paths,
-        out_paths,
-        max_workers=n_jobs,
-        disable=False,
+        pairs,
+        n_jobs=n_jobs,
+        quiet=False,
         desc="uroseg nearest_label",
     )
 
@@ -187,17 +184,17 @@ def main() -> None:
         prefix=args.seg_prefix,
         keep_structure=not args.flat,
     )
-    in_paths, out_paths = unzip2(pairs)
-    process_map(
+    results = run_map(
         functools.partial(
             nearest_label_file,
             label=args.label,
             labels=args.labels,
             overwrite=args.overwrite,
         ),
-        in_paths,
-        out_paths,
-        max_workers=args.max_workers,
-        disable=args.quiet,
+        pairs,
         desc="uroseg nearest_label",
+        quiet=args.quiet,
+        n_jobs=args.max_workers,
     )
+    if has_failures(results):
+        sys.exit(1)

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
+from uroseg.utils.batch import ItemResult, format_report, has_failures
 from uroseg.utils.image import Image, save_nifti_seg
 from uroseg.tools.average4d import average4d
 from uroseg.tools.transform_seg2image import transform_seg2image
@@ -187,23 +188,43 @@ class SegModel:
         self._predict_batch(predictor, [input_path], iso, dest_fn=lambda _: out_path)
         return out_path
 
-    def _predict_batch(self, predictor, inputs: list, iso: bool, dest_fn) -> None:
-        """Inner loop shared by predict, predict_dir and predict_cli."""
+    def _predict_batch(
+        self, predictor, inputs: list, iso: bool, dest_fn, collect_errors: bool = False
+    ) -> list[ItemResult]:
+        """Inner loop shared by predict, predict_dir and predict_cli.
+
+        With collect_errors, a failing input is recorded and the batch continues;
+        otherwise the exception propagates (single-file, fail-fast).
+        """
+        results = []
         for inp in inputs:
-            img_orig = average4d(Image.load(inp))
-            img_1mm = img_orig.as_canonical().resample((1.0, 1.0, 1.0))
-            seg = self.predict_image(predictor, img_1mm)
-            if self.post_largest_component:
-                seg.data = largest_component(seg.data, binarize=True)
-            if self.post_nearest_label:
-                for source, targets in _label_groups(self.labels).items():
-                    try:
-                        seg.data = nearest_label(seg.data, source, labels=targets)
-                    except ValueError as e:
-                        print(f"Warning: {inp}: {e}", file=sys.stderr)
-            if not iso:
-                seg = transform_seg2image(seg, img_orig)
-            save_nifti_seg(seg.data, seg.affine, seg.header, str(dest_fn(inp)))
+            out_path = Path(dest_fn(inp))
+            try:
+                self._predict_one(predictor, inp, iso, out_path)
+                error = None
+            except Exception as exc:  # noqa: BLE001 - report, don't abort the batch
+                if not collect_errors:
+                    raise
+                error = f"{type(exc).__name__}: {exc}"
+            results.append(ItemResult(out_path, [], error))
+        return results
+
+    def _predict_one(self, predictor, inp, iso: bool, out_path: Path) -> None:
+        """Predict a single input and write the segmentation to out_path."""
+        img_orig = average4d(Image.load(inp))
+        img_1mm = img_orig.as_canonical().resample((1.0, 1.0, 1.0))
+        seg = self.predict_image(predictor, img_1mm)
+        if self.post_largest_component:
+            seg.data = largest_component(seg.data, binarize=True)
+        if self.post_nearest_label:
+            for source, targets in _label_groups(self.labels).items():
+                try:
+                    seg.data = nearest_label(seg.data, source, labels=targets)
+                except ValueError as e:
+                    print(f"Warning: {inp}: {e}", file=sys.stderr)
+        if not iso:
+            seg = transform_seg2image(seg, img_orig)
+        save_nifti_seg(seg.data, seg.affine, seg.header, str(out_path))
 
     def predict_dir(
         self,
@@ -278,16 +299,22 @@ class SegModel:
         filtered = [
             inp for inp in inputs if args.overwrite or not dest_fn(inp).exists()
         ]
-        self._predict_batch(
+        results = self._predict_batch(
             predictor,
             tqdm(filtered, desc=f"uroseg {self.name}", disable=args.quiet),
             args.iso,
             dest_fn=dest_fn,
+            collect_errors=True,
         )
         if not args.quiet:
             print(
                 f"Segmentation{'s' if len(inputs) > 1 else ''} saved to {display_out}"
             )
+            report = format_report(f"uroseg {self.name}", results)
+            if report:
+                print(report, file=sys.stderr)
+        if has_failures(results):
+            sys.exit(1)
 
     @classmethod
     def cli_main(cls) -> None:

@@ -9,15 +9,13 @@ import numpy as np
 import nibabel as nib
 import nibabel.processing as nibp
 import scipy.ndimage as ndi
-from tqdm.contrib.concurrent import process_map
-
+from uroseg.utils.batch import has_failures, run_map
 from uroseg.utils.image import Image, save_nifti_image, save_nifti_seg
 from uroseg.utils.utils import (
     add_common_args,
     build_output_path,
     build_triples,
     collect_niftis,
-    unzip3,
 )
 
 
@@ -148,17 +146,14 @@ def transform_seg2image_dir(
     triples = build_triples(
         segs, imgs, output_dir, out_prefix, out_suffix, base_dir, overwrite
     )
-    seg_paths, img_paths, out_paths = unzip3(triples)
-    process_map(
+    run_map(
         functools.partial(
             transform_seg2image_file, interpolation=interpolation, overwrite=overwrite
         ),
-        seg_paths,
-        img_paths,
-        out_paths,
-        max_workers=n_jobs,
-        disable=False,
+        triples,
         desc="uroseg transform_seg2image",
+        quiet=False,
+        n_jobs=n_jobs,
     )
 
 
@@ -221,17 +216,16 @@ def main() -> None:
     triples = build_triples(
         segs, imgs, args.out, args.out_prefix, args.out_suffix, base_dir, args.overwrite
     )
-    seg_paths, img_paths, out_paths = unzip3(triples)
-    process_map(
+    results = run_map(
         functools.partial(
             transform_seg2image_file,
             interpolation=args.interpolation,
             overwrite=args.overwrite,
         ),
-        seg_paths,
-        img_paths,
-        out_paths,
-        max_workers=args.max_workers,
-        disable=args.quiet,
+        triples,
         desc="uroseg transform_seg2image",
+        quiet=args.quiet,
+        n_jobs=args.max_workers,
     )
+    if has_failures(results):
+        sys.exit(1)

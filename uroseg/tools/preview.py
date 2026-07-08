@@ -8,16 +8,15 @@ from pathlib import Path
 import numpy as np
 import scipy.ndimage as ndi
 from PIL import Image as PILImage, ImageDraw, ImageFont
-from tqdm.contrib.concurrent import process_map
 
 from uroseg.tools.average4d import average4d
 from uroseg.tools.transform_seg2image import transform_seg2image
+from uroseg.utils.batch import ItemResult, has_failures, run_map
 from uroseg.utils.image import Image
 from uroseg.utils.utils import (
     add_common_args,
     collect_niftis,
     strip_nifti_ext,
-    unzip3,
 )
 
 
@@ -335,7 +334,7 @@ def preview_dir(
     contour: bool = False,
     n_jobs: int = 1,
     quiet: bool = False,
-) -> None:
+) -> list[ItemResult]:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
     segs = (
         collect_niftis(seg_dir, suffix=seg_suffix, prefix=seg_prefix)
@@ -344,7 +343,7 @@ def preview_dir(
     )
     if seg_dir and len(segs) != len(imgs):
         print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
-        return
+        return []
     base_dir = Path(img_dir) if keep_structure and Path(img_dir).is_dir() else None
     out = Path(output_dir)
     candidates = [
@@ -356,8 +355,9 @@ def preview_dir(
         for i, s in zip(imgs, segs)
     ]
     triples = [t for t in candidates if overwrite or not t[2].exists()]
-    img_paths, seg_paths, out_paths = unzip3(triples)
-    process_map(
+    # preview_file takes (img, output, seg); output is the middle argument.
+    arg_tuples = [(img, out, seg) for img, seg, out in triples]
+    return run_map(
         functools.partial(
             preview_file,
             orient=orient,
@@ -368,12 +368,11 @@ def preview_dir(
             sliceloc_seg=sliceloc_seg,
             contour=contour,
         ),
-        img_paths,
-        out_paths,
-        seg_paths,
-        max_workers=n_jobs,
-        disable=quiet,
+        arg_tuples,
         desc="uroseg preview",
+        quiet=quiet,
+        n_jobs=n_jobs,
+        out_index=1,
     )
 
 
@@ -476,7 +475,7 @@ def main() -> None:
     ltr = _parse_label_text(args.label_text_right)
     ltl = _parse_label_text(args.label_text_left)
 
-    preview_dir(
+    results = preview_dir(
         args.img,
         args.out,
         seg_dir=args.seg,
@@ -497,3 +496,5 @@ def main() -> None:
         n_jobs=args.max_workers,
         quiet=args.quiet,
     )
+    if has_failures(results):
+        sys.exit(1)

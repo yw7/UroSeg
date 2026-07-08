@@ -393,6 +393,39 @@ def test_reorient_produces_output(img_file, tmp_path):
     assert img.data.ndim == 3
 
 
+def test_reorient_batch_continues_past_bad_file_and_exits_1(tmp_path):
+    import subprocess
+    import sys
+
+    in_dir = tmp_path / "in"
+    in_dir.mkdir()
+    for name in ("good1", "good2"):
+        data = np.random.randint(0, 100, (8, 8, 8), dtype=np.int16)
+        nib.save(nib.Nifti1Image(data, np.eye(4)), in_dir / f"{name}.nii.gz")
+    (in_dir / "bad.nii.gz").write_text("not a nifti")
+
+    out = tmp_path / "out"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "reorient",
+            "--img",
+            str(in_dir),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 1
+    assert (out / "good1.nii.gz").exists()
+    assert (out / "good2.nii.gz").exists()
+    assert "bad.nii.gz" in result.stderr
+
+
 def test_reorient_cli(img_file, tmp_path):
     import subprocess
     import sys

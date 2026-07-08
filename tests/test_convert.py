@@ -46,17 +46,24 @@ def _make_dicom_slice(path: Path, data: np.ndarray, series_uid: str = "1.2.3") -
     return path
 
 
-def _write_dicom_series(folder: Path, data: np.ndarray, series_uid: str) -> Path:
-    """data must be given in SimpleITK's (z, y, x) array order; one .dcm per z-slice."""
+def _write_dicom_series(
+    folder: Path, data: np.ndarray, series_uid: str, z_positions=None
+) -> Path:
+    """data must be given in SimpleITK's (z, y, x) array order; one .dcm per z-slice.
+
+    z_positions overrides the per-slice ImagePositionPatient z (default: uniform
+    0, 1, 2, …); pass non-uniform values to provoke ITK's sampling warning.
+    """
     vol = sitk.GetImageFromArray(data)
     folder.mkdir(parents=True, exist_ok=True)
     writer = sitk.ImageFileWriter()
     writer.KeepOriginalImageUIDOn()
     for i in range(vol.GetDepth()):
+        z = i if z_positions is None else z_positions[i]
         sl = vol[:, :, i]
         sl.SetMetaData("0020|000e", series_uid)
         sl.SetMetaData("0020|0013", str(i))
-        sl.SetMetaData("0020|0032", f"0\\0\\{i}")
+        sl.SetMetaData("0020|0032", f"0\\0\\{z}")
         sl.SetMetaData("0020|0037", "1\\0\\0\\0\\1\\0")
         writer.SetFileName(str(folder / f"slice{i:03d}.dcm"))
         writer.Execute(sl)
@@ -305,6 +312,46 @@ def test_convert_dir_csv_provenance_for_nested_series(tmp_path):
     rows = list(csv.DictReader(out_csv.open()))
     assert len(rows) == 2  # two slices in the nested series
     assert {r["Output"] for r in rows} == {"ProstateX-0000_study1_series1.nii.gz"}
+
+
+def test_convert_dir_records_nonuniform_warning_in_csv(tmp_path, capfd):
+    from uroseg.tools.convert import convert_dir
+    import csv
+
+    batch = tmp_path / "dcm"
+    _write_dicom_series(
+        batch / "caseNU",
+        np.zeros((3, 4, 5), dtype=np.int16),
+        "9.9.9",
+        z_positions=[0.0, 1.0, 5.0],
+    )
+    out_dir = tmp_path / "out"
+    out_csv = tmp_path / "meta.csv"
+
+    # ITK writes its warning to the real fd 2; give the capture a real fd to grab.
+    with capfd.disabled():
+        results = convert_dir(batch, out_dir, out_csv=out_csv, quiet=True)
+
+    assert (out_dir / "caseNU.nii.gz").exists()
+    warnings = [w for r in results for w in r.warnings]
+    assert any("Non uniform sampling" in w for w in warnings)
+    rows = list(csv.DictReader(out_csv.open()))
+    assert all("Non uniform sampling" in r["Warning"] for r in rows)
+
+
+def test_convert_dir_uniform_series_has_empty_warning_column(tmp_path):
+    from uroseg.tools.convert import convert_dir
+    import csv
+
+    batch = tmp_path / "dcm"
+    _write_dicom_series(batch / "caseA", np.zeros((3, 4, 5), dtype=np.int16), "1.2.4")
+    out_dir = tmp_path / "out"
+    out_csv = tmp_path / "meta.csv"
+
+    convert_dir(batch, out_dir, out_csv=out_csv, quiet=True)
+
+    rows = list(csv.DictReader(out_csv.open()))
+    assert all(r["Warning"] == "" for r in rows)
 
 
 def test_convert_dir_creates_csv_parent_dir(tmp_path):
