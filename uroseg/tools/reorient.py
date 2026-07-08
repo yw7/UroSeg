@@ -1,16 +1,15 @@
 from __future__ import annotations
 import argparse
 import functools
+import sys
 from pathlib import Path
 
-from tqdm.contrib.concurrent import process_map
-
+from uroseg.utils.batch import has_failures, run_map
 from uroseg.utils.image import Image, save_nifti_image
 from uroseg.utils.utils import (
     add_common_args,
     build_output_path,
     build_pairs,
-    unzip2,
 )
 
 
@@ -56,14 +55,12 @@ def reorient_dir(
         prefix=img_prefix,
         keep_structure=keep_structure,
     )
-    in_paths, out_paths = unzip2(pairs)
-    process_map(
+    run_map(
         functools.partial(reorient_file, overwrite=overwrite),
-        in_paths,
-        out_paths,
-        max_workers=n_jobs,
-        disable=False,
+        pairs,
         desc="uroseg reorient",
+        quiet=False,
+        n_jobs=n_jobs,
     )
 
 
@@ -104,12 +101,12 @@ def main() -> None:
         prefix=args.img_prefix,
         keep_structure=not args.flat,
     )
-    in_paths, out_paths = unzip2(pairs)
-    process_map(
+    results = run_map(
         functools.partial(reorient_file, overwrite=args.overwrite),
-        in_paths,
-        out_paths,
-        max_workers=args.max_workers,
-        disable=args.quiet,
+        pairs,
         desc="uroseg reorient",
+        quiet=args.quiet,
+        n_jobs=args.max_workers,
     )
+    if has_failures(results):
+        sys.exit(1)

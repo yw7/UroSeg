@@ -1,18 +1,18 @@
 from __future__ import annotations
 import argparse
 import functools
+import sys
 from pathlib import Path
 
 import numpy as np
 import scipy.ndimage as ndi
-from tqdm.contrib.concurrent import process_map
 
+from uroseg.utils.batch import has_failures, run_map
 from uroseg.utils.image import Image, save_nifti_seg
 from uroseg.utils.utils import (
     add_common_args,
     build_output_path,
     build_pairs,
-    unzip2,
 )
 
 # Full 26-connectivity structure for 3-D images
@@ -155,8 +155,7 @@ def largest_component_dir(
         prefix=seg_prefix,
         keep_structure=keep_structure,
     )
-    in_paths, out_paths = unzip2(pairs)
-    process_map(
+    run_map(
         functools.partial(
             largest_component_file,
             labels=labels,
@@ -164,11 +163,10 @@ def largest_component_dir(
             binarize=binarize,
             overwrite=overwrite,
         ),
-        in_paths,
-        out_paths,
-        max_workers=n_jobs,
-        disable=False,
+        pairs,
         desc="uroseg largest_component",
+        quiet=False,
+        n_jobs=n_jobs,
     )
 
 
@@ -231,8 +229,7 @@ def main() -> None:
         prefix=args.seg_prefix,
         keep_structure=not args.flat,
     )
-    in_paths, out_paths = unzip2(pairs)
-    process_map(
+    results = run_map(
         functools.partial(
             largest_component_file,
             labels=args.labels,
@@ -240,9 +237,10 @@ def main() -> None:
             binarize=args.binarize,
             overwrite=args.overwrite,
         ),
-        in_paths,
-        out_paths,
-        max_workers=args.max_workers,
-        disable=args.quiet,
+        pairs,
         desc="uroseg largest_component",
+        quiet=args.quiet,
+        n_jobs=args.max_workers,
     )
+    if has_failures(results):
+        sys.exit(1)

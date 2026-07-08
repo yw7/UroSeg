@@ -4,15 +4,13 @@ import functools
 import sys
 from pathlib import Path
 
-from tqdm.contrib.concurrent import process_map
-
+from uroseg.utils.batch import has_failures, run_map
 from uroseg.utils.image import Image, save_nifti_image
 from uroseg.utils.utils import (
     add_common_args,
     build_output_path,
     build_triples,
     collect_niftis,
-    unzip3,
 )
 
 
@@ -63,15 +61,12 @@ def crop_dir(
     triples = build_triples(
         imgs, segs, output_dir, out_prefix, out_suffix, base_dir, overwrite
     )
-    img_paths, seg_paths, out_paths = unzip3(triples)
-    process_map(
+    run_map(
         functools.partial(crop_file, margin=margin, overwrite=overwrite),
-        img_paths,
-        seg_paths,
-        out_paths,
-        max_workers=n_jobs,
-        disable=False,
+        triples,
         desc="uroseg crop",
+        quiet=False,
+        n_jobs=n_jobs,
     )
 
 
@@ -132,13 +127,12 @@ def main() -> None:
     triples = build_triples(
         imgs, segs, args.out, args.out_prefix, args.out_suffix, base_dir, args.overwrite
     )
-    img_paths, seg_paths, out_paths = unzip3(triples)
-    process_map(
+    results = run_map(
         functools.partial(crop_file, margin=args.margin, overwrite=args.overwrite),
-        img_paths,
-        seg_paths,
-        out_paths,
-        max_workers=args.max_workers,
-        disable=args.quiet,
+        triples,
         desc="uroseg crop",
+        quiet=args.quiet,
+        n_jobs=args.max_workers,
     )
+    if has_failures(results):
+        sys.exit(1)

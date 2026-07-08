@@ -2,15 +2,15 @@ from __future__ import annotations
 import argparse
 import contextlib
 import functools
+import sys
 from pathlib import Path
 
-from tqdm.contrib.concurrent import process_map
-
 from uroseg.tools.dcminfo import TAGS, dcminfo_file, find_dicom_files
+from uroseg.utils.batch import ItemResult, has_failures, run_map
 from uroseg.utils.image import Image, is_loadable_file
 from uroseg.utils.utils import add_common_args, strip_nifti_ext, write_csv
 
-_CSV_FIELDNAMES = ["Output", "FilePath", *TAGS]
+_CSV_FIELDNAMES = ["Output", "FilePath", *TAGS, "Warning"]
 
 
 def _strip_source_ext(name: str) -> str:
@@ -155,7 +155,7 @@ def convert_dir(
     overwrite: bool = False,
     quiet: bool = False,
     n_jobs: int = 1,
-) -> None:
+) -> list[ItemResult]:
     """Convert every item in input_dir to .nii.gz in output_dir.
 
     input_dir is treated as a single DICOM series if it is one; otherwise
@@ -174,23 +174,23 @@ def convert_dir(
         for item in items
     ]
 
-    outputs = process_map(
+    results = run_map(
         functools.partial(convert_file, overwrite=overwrite),
-        items,
-        output_paths,
-        max_workers=n_jobs,
-        disable=quiet,
+        list(zip(items, output_paths)),
         desc="uroseg convert",
+        quiet=quiet,
+        n_jobs=n_jobs,
     )
 
     if out_csv is not None:
         rows = [
-            row
-            for item, out in zip(items, outputs)
-            for row in _dicom_rows(item, out.name)
+            {**row, "Warning": "; ".join(result.warnings)}
+            for item, result in zip(items, results)
+            for row in _dicom_rows(item, result.output.name)
         ]
         Path(out_csv).parent.mkdir(parents=True, exist_ok=True)
         write_csv(rows, Path(out_csv), fieldnames=_CSV_FIELDNAMES)
+    return results
 
 
 def main() -> None:
@@ -210,7 +210,7 @@ def main() -> None:
 
     input_path = Path(args.input)
     if input_path.is_dir() and not _is_single_dicom_series(input_path):
-        convert_dir(
+        results = convert_dir(
             input_path,
             args.out,
             out_csv=args.out_csv,
@@ -220,6 +220,8 @@ def main() -> None:
             quiet=args.quiet,
             n_jobs=args.max_workers,
         )
+        if has_failures(results):
+            sys.exit(1)
     else:
         convert_file(
             input_path,
