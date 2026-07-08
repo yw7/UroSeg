@@ -241,6 +241,72 @@ def test_convert_dir_combined_csv_has_provenance_and_skips_non_dicom(tmp_path):
     assert {r["Output"] for r in rows} == {"patientA.nii.gz"}
 
 
+def test_convert_dir_recurses_into_nested_dicom_series(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    batch = tmp_path / "dcm"
+    _write_dicom_series(
+        batch / "ProstateX-0000" / "study1" / "series1",
+        np.zeros((2, 3, 3), dtype=np.int16),
+        "6.6.6",
+    )
+    out_dir = tmp_path / "out"
+
+    convert_dir(batch, out_dir)
+
+    assert (out_dir / "ProstateX-0000_study1_series1.nii.gz").exists()
+
+
+def test_convert_dir_recurses_into_nested_loadable_files(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    batch = tmp_path / "batch"
+    _make_nrrd(batch / "sub" / "scan.nrrd", np.zeros((2, 2, 2), dtype=np.int16))
+    out_dir = tmp_path / "out"
+
+    convert_dir(batch, out_dir)
+
+    assert (out_dir / "sub_scan.nii.gz").exists()
+
+
+def test_convert_dir_does_not_emit_slices_inside_a_series_dir(tmp_path):
+    from uroseg.tools.convert import convert_dir
+
+    batch = tmp_path / "dcm"
+    _write_dicom_series(
+        batch / "ProstateX-0000" / "study1" / "series1",
+        np.zeros((3, 3, 3), dtype=np.int16),
+        "7.7.7",
+    )
+    out_dir = tmp_path / "out"
+
+    convert_dir(batch, out_dir)
+
+    assert list(out_dir.glob("*.nii.gz")) == [
+        out_dir / "ProstateX-0000_study1_series1.nii.gz"
+    ]
+
+
+def test_convert_dir_csv_provenance_for_nested_series(tmp_path):
+    from uroseg.tools.convert import convert_dir
+    import csv
+
+    batch = tmp_path / "dcm"
+    _write_dicom_series(
+        batch / "ProstateX-0000" / "study1" / "series1",
+        np.zeros((2, 3, 3), dtype=np.int16),
+        "8.8.8",
+    )
+    out_dir = tmp_path / "out"
+    out_csv = tmp_path / "meta.csv"
+
+    convert_dir(batch, out_dir, out_csv=out_csv)
+
+    rows = list(csv.DictReader(out_csv.open()))
+    assert len(rows) == 2  # two slices in the nested series
+    assert {r["Output"] for r in rows} == {"ProstateX-0000_study1_series1.nii.gz"}
+
+
 def test_convert_dir_creates_csv_parent_dir(tmp_path):
     from uroseg.tools.convert import convert_dir
 
@@ -266,6 +332,27 @@ def test_convert_dir_skips_existing_items(tmp_path):
 
     convert_dir(batch, out_dir)
     assert sentinel.read_text() == "sentinel"
+
+
+def test_suppress_itk_warnings_disables_then_restores():
+    import SimpleITK as sitk
+    from uroseg.tools.convert import _suppress_itk_warnings
+
+    sitk.ProcessObject.SetGlobalWarningDisplay(True)
+    with _suppress_itk_warnings():
+        assert sitk.ProcessObject.GetGlobalWarningDisplay() is False
+    assert sitk.ProcessObject.GetGlobalWarningDisplay() is True
+
+
+def test_suppress_itk_warnings_restores_on_exception():
+    import SimpleITK as sitk
+    from uroseg.tools.convert import _suppress_itk_warnings
+
+    sitk.ProcessObject.SetGlobalWarningDisplay(True)
+    with pytest.raises(RuntimeError):
+        with _suppress_itk_warnings():
+            raise RuntimeError("boom")
+    assert sitk.ProcessObject.GetGlobalWarningDisplay() is True
 
 
 def test_contains_dicom_true_for_dicom_file(tmp_path):

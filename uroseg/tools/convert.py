@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import contextlib
 import functools
 from pathlib import Path
 
@@ -85,19 +86,64 @@ def contains_dicom(path: Path | str) -> bool:
     return len(find_dicom_files(path)) > 0
 
 
+@contextlib.contextmanager
+def _suppress_itk_warnings():
+    """Silence ITK/GDCM's global warnings (e.g. the harmless "No Series were
+    found" GDCM emits while probing non-series directories)."""
+    import SimpleITK as sitk
+
+    previous = sitk.ProcessObject.GetGlobalWarningDisplay()
+    sitk.ProcessObject.SetGlobalWarningDisplay(False)
+    try:
+        yield
+    finally:
+        sitk.ProcessObject.SetGlobalWarningDisplay(previous)
+
+
 def _is_single_dicom_series(path: Path) -> bool:
     import SimpleITK as sitk
 
-    series_ids = sitk.ImageSeriesReader().GetGDCMSeriesIDs(str(path))
+    with _suppress_itk_warnings():
+        series_ids = sitk.ImageSeriesReader().GetGDCMSeriesIDs(str(path))
     return len(series_ids) == 1
 
 
+def _directly_contains_dicom_series(path: Path) -> bool:
+    import SimpleITK as sitk
+
+    with _suppress_itk_warnings():
+        series_ids = sitk.ImageSeriesReader().GetGDCMSeriesIDs(str(path))
+    return len(series_ids) > 0
+
+
 def _find_batch_items(input_dir: Path) -> list[Path]:
-    return sorted(
-        child
-        for child in input_dir.iterdir()
-        if child.is_dir() or is_loadable_file(child)
-    )
+    """Recursively find convertible items under input_dir.
+
+    A directory holding a DICOM series directly is one item (we don't descend
+    into it); any other directory is descended into; any loadable file at any
+    depth is an item.
+    """
+    items: list[Path] = []
+    for child in sorted(input_dir.iterdir()):
+        if child.is_dir():
+            if _directly_contains_dicom_series(child):
+                items.append(child)
+            else:
+                items.extend(_find_batch_items(child))
+        elif is_loadable_file(child):
+            items.append(child)
+    return items
+
+
+def _batch_output_path(
+    item: Path, input_dir: Path, output_dir: Path, out_prefix: str, out_suffix: str
+) -> Path:
+    """Output path for a batch item, named by its path relative to input_dir."""
+    parts = list(item.relative_to(input_dir).parts) or [item.name]
+    if item.is_file():
+        parts[-1] = _strip_source_ext(parts[-1])
+    stem = "_".join(parts)
+    return output_dir / f"{out_prefix}{stem}{out_suffix}.nii.gz"
 
 
 def convert_dir(
@@ -123,16 +169,15 @@ def convert_dir(
         if _is_single_dicom_series(input_dir)
         else _find_batch_items(input_dir)
     )
+    output_paths = [
+        _batch_output_path(item, input_dir, output_dir, out_prefix, out_suffix)
+        for item in items
+    ]
 
     outputs = process_map(
-        functools.partial(
-            convert_file,
-            output=output_dir,
-            out_prefix=out_prefix,
-            out_suffix=out_suffix,
-            overwrite=overwrite,
-        ),
+        functools.partial(convert_file, overwrite=overwrite),
         items,
+        output_paths,
         max_workers=n_jobs,
         disable=quiet,
         desc="uroseg convert",
