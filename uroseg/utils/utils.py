@@ -56,6 +56,40 @@ def collect_niftis(
     )
 
 
+def core_stem(path: Path, prefix: str, suffix: str) -> str:
+    """Filename stem with the nifti extension and *prefix*/*suffix* removed."""
+    stem = strip_nifti_ext(path.name)
+    if prefix and stem.startswith(prefix):
+        stem = stem[len(prefix) :]
+    if suffix and stem.endswith(suffix):
+        stem = stem[: len(stem) - len(suffix)]
+    return stem
+
+
+def match_by_stem(
+    a_inputs: list[Path],
+    b_dir: str | Path,
+    a_suffix: str,
+    a_prefix: str,
+    b_suffix: str,
+    b_prefix: str,
+) -> list[Path | None]:
+    """Pair each item in *a_inputs* with the file in *b_dir* sharing its core stem.
+
+    Lets two directories be paired by filename identity rather than by count
+    and sort order, so items on one side with no counterpart on the other
+    don't force the whole batch to abort. When there's exactly one *a* input
+    and *b_dir* is itself a single file, they're paired directly regardless
+    of naming: a lone ``--img``/``--seg`` file pair is unambiguous.
+    """
+    b_path = Path(b_dir)
+    if len(a_inputs) == 1 and b_path.is_file():
+        return [b_path]
+    b_inputs = collect_niftis(b_dir, suffix=b_suffix, prefix=b_prefix)
+    by_core = {core_stem(b, b_prefix, b_suffix): b for b in b_inputs}
+    return [by_core.get(core_stem(a, a_prefix, a_suffix)) for a in a_inputs]
+
+
 def build_output_path(
     inp: Path,
     out_dir: Path,

@@ -4,6 +4,7 @@ from uroseg.utils.utils import (
     collect_niftis,
     build_output_path,
     build_pairs,
+    match_by_stem,
     resolve_data_path,
     get_model,
     get_all_models,
@@ -64,6 +65,45 @@ def test_build_pairs_overwrite(nifti_folder, tmp_path):
         build_output_path(inp, tmp_path, "", "_seg").touch()
     pairs = build_pairs(nifti_folder, tmp_path, "_seg", "", overwrite=True)
     assert len(pairs) == 3
+
+
+def test_match_by_stem_pairs_matching_names(tmp_path):
+    import nibabel as nib
+    import numpy as np
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    data = np.zeros((2, 2, 2), dtype=np.uint8)
+
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(img_dir / "a.nii.gz"))
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(img_dir / "b.nii.gz"))
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(seg_dir / "a.nii.gz"))
+
+    imgs = collect_niftis(img_dir)
+    result = match_by_stem(imgs, seg_dir, "", "", "", "")
+
+    assert result == [seg_dir / "a.nii.gz", None]
+
+
+def test_match_by_stem_strips_prefix_and_suffix(tmp_path):
+    import nibabel as nib
+    import numpy as np
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    data = np.zeros((2, 2, 2), dtype=np.uint8)
+
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(img_dir / "sub01_T1w.nii.gz"))
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(seg_dir / "sub01_seg.nii.gz"))
+
+    imgs = collect_niftis(img_dir)
+    result = match_by_stem(imgs, seg_dir, "_T1w", "", "_seg", "")
+
+    assert result == [seg_dir / "sub01_seg.nii.gz"]
 
 
 def test_resolve_data_path_default(monkeypatch):

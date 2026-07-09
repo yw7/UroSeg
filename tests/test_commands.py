@@ -1273,7 +1273,9 @@ def test_preview_cli_with_seg(img_file, seg_file, tmp_path):
     assert (out / "img_preview_sag_0.5.jpg").exists()
 
 
-def test_preview_cli_seg_count_mismatch_exits_1(img_file, seg_file, tmp_path):
+def test_preview_cli_seg_count_mismatch_exits_0(img_file, seg_file, tmp_path):
+    """A seg-count mismatch no longer aborts the batch: images without a
+    matching seg (by filename stem) are just previewed image-alone."""
     import shutil
     import subprocess
     import sys
@@ -1305,14 +1307,19 @@ def test_preview_cli_seg_count_mismatch_exits_1(img_file, seg_file, tmp_path):
         capture_output=True,
         text=True,
     )
-    assert result.returncode == 1
-    assert "Mismatch" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert (out / "a_sag_0.5.jpg").exists()
+    assert (out / "b_sag_0.5.jpg").exists()
+    assert "no matching seg" in result.stderr
+    assert "b.nii.gz" in result.stderr
 
 
-def test_preview_dir_seg_count_mismatch_returns_early(
+def test_preview_dir_partial_seg_match_previews_unmatched_image_alone(
     img_file, seg_file, tmp_path, capsys
 ):
-    """Test that preview_dir() returns early when seg count != img count."""
+    """preview_dir() matches segs to images by filename stem; an image with
+    no matching seg is still previewed, just without an overlay, and a
+    warning naming it is printed after the progress bar."""
     import shutil
     from uroseg.tools.preview import preview_dir
 
@@ -1328,17 +1335,13 @@ def test_preview_dir_seg_count_mismatch_returns_early(
     out = tmp_path / "out"
     out.mkdir()
 
-    # Call preview_dir directly; it should return without raising
     preview_dir(str(img_dir), str(out), seg_dir=str(seg_dir))
 
-    # Check stderr for mismatch message
+    assert (out / "a_sag_0.5.jpg").exists()
+    assert (out / "b_sag_0.5.jpg").exists()
     captured = capsys.readouterr()
-    assert "Mismatch" in captured.err
-    assert "2 images vs 1 segs" in captured.err
-
-    # Verify no output files were created
-    output_files = list(out.glob("*.jpg"))
-    assert len(output_files) == 0
+    assert "no matching seg" in captured.err
+    assert "b.nii.gz" in captured.err
 
 
 def test_preview_cli_orient_cor_sliceloc(img_file, tmp_path):
@@ -1638,6 +1641,77 @@ def test_transform_seg2image_cli(img_file, seg_file, tmp_path):
     assert (out / "seg_transformed.nii.gz").exists()
 
 
+def test_transform_seg2image_dir_partial_match_skips_unmatched_and_warns(
+    img_file, seg_file, tmp_path, capsys
+):
+    """transform_seg2image_dir() matches segs to images by filename stem; a
+    seg with no matching image is skipped and named in an after-the-bar
+    warning rather than aborting the whole batch."""
+    import shutil
+    from uroseg.tools.transform_seg2image import transform_seg2image_dir
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+    shutil.copy(seg_file, seg_dir / "b.nii.gz")
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+
+    transform_seg2image_dir(str(seg_dir), str(img_dir), str(out), overwrite=True)
+
+    assert (out / "a.nii.gz").exists()
+    assert not (out / "b.nii.gz").exists()
+    captured = capsys.readouterr()
+    assert "no matching" in captured.err
+    assert "b.nii.gz" in captured.err
+
+
+def test_transform_seg2image_cli_partial_match_exits_0_and_warns(
+    img_file, seg_file, tmp_path
+):
+    import shutil
+    import subprocess
+    import sys
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+    shutil.copy(seg_file, seg_dir / "b.nii.gz")
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "transform_seg2image",
+            "--seg",
+            str(seg_dir),
+            "--img",
+            str(img_dir),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out / "a.nii.gz").exists()
+    assert not (out / "b.nii.gz").exists()
+    assert "no matching" in result.stderr
+    assert "b.nii.gz" in result.stderr
+
+
 # ── public API functions ──────────────────────────────────────────────────────
 
 
@@ -1887,6 +1961,75 @@ def test_crop_dir_img_and_seg_suffix(tmp_path):
     )
     assert (out_dir / "sub01_T1w.nii.gz").exists()
     assert not (out_dir / "sub01_T2w.nii.gz").exists()
+
+
+def test_crop_dir_partial_seg_match_skips_unmatched_and_warns(
+    img_file, seg_file, tmp_path, capsys
+):
+    """crop_dir() matches images to segs by filename stem; an image with no
+    matching seg is skipped (crop needs a seg) and named in an
+    after-the-bar warning rather than aborting the whole batch."""
+    import shutil
+    from uroseg.tools.crop import crop_dir
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+    shutil.copy(img_file, img_dir / "b.nii.gz")
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+
+    crop_dir(str(img_dir), str(seg_dir), str(out), overwrite=True)
+
+    assert (out / "a.nii.gz").exists()
+    assert not (out / "b.nii.gz").exists()
+    captured = capsys.readouterr()
+    assert "no matching seg" in captured.err
+    assert "b.nii.gz" in captured.err
+
+
+def test_crop_cli_partial_seg_match_exits_0_and_warns(img_file, seg_file, tmp_path):
+    import shutil
+    import subprocess
+    import sys
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    shutil.copy(img_file, img_dir / "a.nii.gz")
+    shutil.copy(img_file, img_dir / "b.nii.gz")
+
+    seg_dir = tmp_path / "segs"
+    seg_dir.mkdir()
+    shutil.copy(seg_file, seg_dir / "a.nii.gz")
+
+    out = tmp_path / "out"
+    out.mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uroseg.cli",
+            "crop",
+            "--img",
+            str(img_dir),
+            "--seg",
+            str(seg_dir),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out / "a.nii.gz").exists()
+    assert not (out / "b.nii.gz").exists()
+    assert "no matching seg" in result.stderr
+    assert "b.nii.gz" in result.stderr
 
 
 # ── convert ───────────────────────────────────────────────────────────────────
