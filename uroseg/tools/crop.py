@@ -4,13 +4,14 @@ import functools
 import sys
 from pathlib import Path
 
-from uroseg.utils.batch import has_failures, run_map
+from uroseg.utils.batch import ItemResult, has_failures, run_map
 from uroseg.utils.image import Image, save_nifti_image
 from uroseg.utils.utils import (
     add_common_args,
     build_output_path,
     build_triples,
     collect_niftis,
+    match_by_stem,
 )
 
 
@@ -51,23 +52,39 @@ def crop_dir(
     overwrite: bool = False,
     keep_structure: bool = True,
     n_jobs: int = 1,
-) -> None:
+    quiet: bool = False,
+) -> list[ItemResult]:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
-    segs = collect_niftis(seg_dir, suffix=seg_suffix, prefix=seg_prefix)
-    if len(imgs) != len(segs):
-        print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
-        return
+    segs = match_by_stem(imgs, seg_dir, img_suffix, img_prefix, seg_suffix, seg_prefix)
+    matched_imgs = [i for i, s in zip(imgs, segs) if s is not None]
+    matched_segs = [s for s in segs if s is not None]
+
     base_dir = Path(img_dir) if keep_structure and Path(img_dir).is_dir() else None
     triples = build_triples(
-        imgs, segs, output_dir, out_prefix, out_suffix, base_dir, overwrite
+        matched_imgs,
+        matched_segs,
+        output_dir,
+        out_prefix,
+        out_suffix,
+        base_dir,
+        overwrite,
     )
-    run_map(
+    results = run_map(
         functools.partial(crop_file, margin=margin, overwrite=overwrite),
         triples,
         desc="uroseg crop",
-        quiet=False,
+        quiet=quiet,
         n_jobs=n_jobs,
     )
+    if not quiet:
+        unmatched = [i for i, s in zip(imgs, segs) if s is None]
+        if unmatched:
+            print(
+                f"uroseg crop: {len(unmatched)} image(s) skipped (no matching seg): "
+                + ", ".join(i.name for i in unmatched),
+                file=sys.stderr,
+            )
+    return results
 
 
 def main() -> None:
@@ -116,23 +133,21 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)
-    segs = collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)
-
-    if len(imgs) != len(segs):
-        print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
-        sys.exit(1)
-
-    base_dir = Path(args.img) if not args.flat and Path(args.img).is_dir() else None
-    triples = build_triples(
-        imgs, segs, args.out, args.out_prefix, args.out_suffix, base_dir, args.overwrite
-    )
-    results = run_map(
-        functools.partial(crop_file, margin=args.margin, overwrite=args.overwrite),
-        triples,
-        desc="uroseg crop",
-        quiet=args.quiet,
+    results = crop_dir(
+        args.img,
+        args.seg,
+        args.out,
+        margin=args.margin,
+        out_suffix=args.out_suffix,
+        out_prefix=args.out_prefix,
+        img_suffix=args.img_suffix,
+        img_prefix=args.img_prefix,
+        seg_suffix=args.seg_suffix,
+        seg_prefix=args.seg_prefix,
+        overwrite=args.overwrite,
+        keep_structure=not args.flat,
         n_jobs=args.max_workers,
+        quiet=args.quiet,
     )
     if has_failures(results):
         sys.exit(1)

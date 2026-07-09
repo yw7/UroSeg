@@ -9,13 +9,14 @@ import numpy as np
 import nibabel as nib
 import nibabel.processing as nibp
 import scipy.ndimage as ndi
-from uroseg.utils.batch import has_failures, run_map
+from uroseg.utils.batch import ItemResult, has_failures, run_map
 from uroseg.utils.image import Image, save_nifti_image, save_nifti_seg
 from uroseg.utils.utils import (
     add_common_args,
     build_output_path,
     build_triples,
     collect_niftis,
+    match_by_stem,
 )
 
 
@@ -136,25 +137,42 @@ def transform_seg2image_dir(
     overwrite: bool = False,
     keep_structure: bool = True,
     n_jobs: int = 1,
-) -> None:
+    quiet: bool = False,
+) -> list[ItemResult]:
     segs = collect_niftis(seg_dir, suffix=seg_suffix, prefix=seg_prefix)
-    imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
-    if len(segs) != len(imgs):
-        print(f"Mismatch: {len(segs)} segs vs {len(imgs)} images.", file=sys.stderr)
-        return
+    imgs = match_by_stem(segs, img_dir, seg_suffix, seg_prefix, img_suffix, img_prefix)
+    matched_segs = [s for s, i in zip(segs, imgs) if i is not None]
+    matched_imgs = [i for i in imgs if i is not None]
+
     base_dir = Path(seg_dir) if keep_structure and Path(seg_dir).is_dir() else None
     triples = build_triples(
-        segs, imgs, output_dir, out_prefix, out_suffix, base_dir, overwrite
+        matched_segs,
+        matched_imgs,
+        output_dir,
+        out_prefix,
+        out_suffix,
+        base_dir,
+        overwrite,
     )
-    run_map(
+    results = run_map(
         functools.partial(
             transform_seg2image_file, interpolation=interpolation, overwrite=overwrite
         ),
         triples,
         desc="uroseg transform_seg2image",
-        quiet=False,
+        quiet=quiet,
         n_jobs=n_jobs,
     )
+    if not quiet:
+        unmatched = [s for s, i in zip(segs, imgs) if i is None]
+        if unmatched:
+            print(
+                "uroseg transform_seg2image: "
+                f"{len(unmatched)} seg(s) skipped (no matching image): "
+                + ", ".join(s.name for s in unmatched),
+                file=sys.stderr,
+            )
+    return results
 
 
 def main() -> None:
@@ -205,27 +223,21 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    segs = collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)
-    imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)
-
-    if len(segs) != len(imgs):
-        print(f"Mismatch: {len(segs)} segs vs {len(imgs)} images.", file=sys.stderr)
-        sys.exit(1)
-
-    base_dir = Path(args.seg) if not args.flat and Path(args.seg).is_dir() else None
-    triples = build_triples(
-        segs, imgs, args.out, args.out_prefix, args.out_suffix, base_dir, args.overwrite
-    )
-    results = run_map(
-        functools.partial(
-            transform_seg2image_file,
-            interpolation=args.interpolation,
-            overwrite=args.overwrite,
-        ),
-        triples,
-        desc="uroseg transform_seg2image",
-        quiet=args.quiet,
+    results = transform_seg2image_dir(
+        args.seg,
+        args.img,
+        args.out,
+        interpolation=args.interpolation,
+        out_suffix=args.out_suffix,
+        out_prefix=args.out_prefix,
+        seg_suffix=args.seg_suffix,
+        seg_prefix=args.seg_prefix,
+        img_suffix=args.img_suffix,
+        img_prefix=args.img_prefix,
+        overwrite=args.overwrite,
+        keep_structure=not args.flat,
         n_jobs=args.max_workers,
+        quiet=args.quiet,
     )
     if has_failures(results):
         sys.exit(1)

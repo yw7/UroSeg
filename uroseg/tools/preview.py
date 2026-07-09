@@ -16,6 +16,7 @@ from uroseg.utils.image import Image
 from uroseg.utils.utils import (
     add_common_args,
     collect_niftis,
+    match_by_stem,
     strip_nifti_ext,
 )
 
@@ -337,13 +338,10 @@ def preview_dir(
 ) -> list[ItemResult]:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
     segs = (
-        collect_niftis(seg_dir, suffix=seg_suffix, prefix=seg_prefix)
+        match_by_stem(imgs, seg_dir, img_suffix, img_prefix, seg_suffix, seg_prefix)
         if seg_dir
         else [None] * len(imgs)
     )
-    if seg_dir and len(segs) != len(imgs):
-        print(f"Mismatch: {len(imgs)} images vs {len(segs)} segs.", file=sys.stderr)
-        return []
     base_dir = Path(img_dir) if keep_structure and Path(img_dir).is_dir() else None
     out = Path(output_dir)
     candidates = [
@@ -357,7 +355,7 @@ def preview_dir(
     triples = [t for t in candidates if overwrite or not t[2].exists()]
     # preview_file takes (img, output, seg); output is the middle argument.
     arg_tuples = [(img, out, seg) for img, seg, out in triples]
-    return run_map(
+    results = run_map(
         functools.partial(
             preview_file,
             orient=orient,
@@ -374,6 +372,15 @@ def preview_dir(
         n_jobs=n_jobs,
         out_index=1,
     )
+    if seg_dir and not quiet:
+        unmatched = [i for i, s in zip(imgs, segs) if s is None]
+        if unmatched:
+            print(
+                f"uroseg preview: {len(unmatched)} image(s) with no matching seg "
+                "(previewed image-alone): " + ", ".join(i.name for i in unmatched),
+                file=sys.stderr,
+            )
+    return results
 
 
 def main() -> None:
@@ -461,16 +468,6 @@ def main() -> None:
     )
     add_common_args(parser)
     args = parser.parse_args()
-
-    if args.seg:
-        imgs = collect_niftis(args.img, suffix=args.img_suffix, prefix=args.img_prefix)
-        segs = collect_niftis(args.seg, suffix=args.seg_suffix, prefix=args.seg_prefix)
-        if len(segs) != len(imgs):
-            print(
-                f"Mismatch: {len(imgs)} images vs {len(segs)} segs.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
 
     ltr = _parse_label_text(args.label_text_right)
     ltl = _parse_label_text(args.label_text_left)
