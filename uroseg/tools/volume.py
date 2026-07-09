@@ -1,5 +1,7 @@
 from __future__ import annotations
 import argparse
+import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +11,7 @@ from uroseg.utils.image import Image
 from uroseg.utils.utils import (
     add_common_args,
     collect_niftis,
+    normalize_labels,
     strip_nifti_ext,
     write_csv,
 )
@@ -66,6 +69,43 @@ def volume_dir(
     write_csv(rows, output_csv)
 
 
+def _parse_labels(args_list: list[str]) -> dict[str, int | list[int]]:
+    """Parse ``--labels`` into ``{name: int | list[int]}``.
+
+    A single argument ending in ``.json`` is loaded and normalized (accepts
+    both name-keyed dicts and TotalSegmentator-style int-keyed class maps).
+    Otherwise each argument is a ``LABEL:NAME`` pair, e.g.
+    ``1:prostate 2:tz 3:pz``; repeated names combine into a multi-label list
+    (``1:disc 2:disc`` -> ``{"disc": [1, 2]}``).
+    """
+    if len(args_list) == 1 and args_list[0].endswith(".json"):
+        with open(args_list[0]) as f:
+            raw = json.load(f)
+        return normalize_labels(raw)
+
+    result: dict[str, int | list[int]] = {}
+    for pair in args_list:
+        if ":" not in pair:
+            raise ValueError(
+                f"invalid --labels entry {pair!r}: expected LABEL:NAME (e.g. 1:prostate)"
+            )
+        label_s, name = pair.split(":", 1)
+        try:
+            label = int(label_s)
+        except ValueError:
+            raise ValueError(
+                f"invalid --labels entry {pair!r}: {label_s!r} is not an integer label"
+            ) from None
+        if name in result:
+            existing = result[name]
+            result[name] = (
+                [*existing, label] if isinstance(existing, list) else [existing, label]
+            )
+        else:
+            result[name] = label
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Compute label volumes (mm³) for segmentation file(s) and save to CSV."
@@ -82,7 +122,12 @@ def main() -> None:
         "--model", "-m", help="Model name to use its label definitions (e.g. prostate)"
     )
     label_group.add_argument(
-        "--labels", "-l", help="Labels as JSON string, e.g. '{\"bladder\": 1}'"
+        "--labels",
+        "-l",
+        nargs="+",
+        metavar="LABEL:NAME",
+        help="Labels as LABEL:NAME pairs (e.g. -l 1:prostate 2:tz 3:pz) "
+        "or a path to a JSON label file",
     )
     parser.add_argument(
         "--seg-suffix",
@@ -97,20 +142,20 @@ def main() -> None:
     add_common_args(parser)
     args = parser.parse_args()
 
-    if args.model:
-        from uroseg.models import get_model
+    try:
+        if args.model:
+            from uroseg.models import get_model
 
-        labels = get_model(args.model).labels
-    else:
-        import json
-
-        labels = json.loads(args.labels)
+            labels = get_model(args.model).labels
+        else:
+            labels = _parse_labels(args.labels)
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        print(f"uroseg volume: {exc}", file=sys.stderr)
+        sys.exit(1)
 
     seg_path = Path(args.seg)
     if seg_path.is_dir():
         if not args.out:
-            import sys
-
             print("--out is required when --seg is a directory", file=sys.stderr)
             sys.exit(1)
         volume_dir(
