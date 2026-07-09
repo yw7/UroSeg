@@ -135,7 +135,7 @@ def test_volume_cli_single_file_stdout(tmp_path, capsys):
     data = np.zeros((4, 4, 4), dtype=np.uint8)
     data[1, 1, 1] = 1
     seg = _make_seg(tmp_path, data, zooms=(1.0, 1.0, 1.0))
-    sys.argv = ["volume", "--seg", str(seg), "--labels", '{"bladder": 1}']
+    sys.argv = ["volume", "--seg", str(seg), "--labels", "1:bladder"]
     main()
     out = capsys.readouterr().out
     assert "bladder" in out
@@ -157,13 +157,111 @@ def test_volume_cli_single_file_to_csv(tmp_path):
         "--out",
         str(out_csv),
         "--labels",
-        '{"bladder": 1}',
+        "1:bladder",
     ]
     main()
     assert out_csv.exists()
     rows = list(csv.DictReader(out_csv.open()))
     assert len(rows) == 1
     assert rows[0]["filename"] == seg.stem.removesuffix(".nii")
+
+
+def test_volume_cli_labels_multiple_pairs(tmp_path, capsys):
+    """--labels/-l accepts multiple LABEL:NAME pairs, e.g. -l 1:prostate 2:tz 3:pz."""
+    from uroseg.tools.volume import main
+    import sys
+
+    data = np.zeros((4, 4, 4), dtype=np.uint8)
+    data[0, 0, 0] = 1
+    data[1, 1, 1] = 2
+    data[2, 2, 2] = 3
+    seg = _make_seg(tmp_path, data, zooms=(1.0, 1.0, 1.0))
+    sys.argv = [
+        "volume",
+        "--seg",
+        str(seg),
+        "--labels",
+        "1:prostate",
+        "2:tz",
+        "3:pz",
+    ]
+    main()
+    out = capsys.readouterr().out
+    assert "prostate: 1.0 mm³" in out
+    assert "tz: 1.0 mm³" in out
+    assert "pz: 1.0 mm³" in out
+
+
+def test_volume_cli_labels_repeated_name_groups_into_list(tmp_path, capsys):
+    """Repeated names combine their labels, e.g. -l 1:prostate 2:prostate."""
+    from uroseg.tools.volume import main
+    import sys
+
+    data = np.zeros((4, 4, 4), dtype=np.uint8)
+    data[0, 0, 0] = 1
+    data[1, 1, 1] = 2
+    seg = _make_seg(tmp_path, data, zooms=(1.0, 1.0, 1.0))
+    sys.argv = [
+        "volume",
+        "--seg",
+        str(seg),
+        "--labels",
+        "1:prostate",
+        "2:prostate",
+    ]
+    main()
+    out = capsys.readouterr().out
+    assert "prostate: 2.0 mm³" in out
+
+
+def test_volume_cli_labels_json_file(tmp_path, capsys):
+    """A single --labels argument ending in .json is loaded and normalized
+    (accepts TotalSegmentator-style int-keyed class maps)."""
+    import json
+    from uroseg.tools.volume import main
+    import sys
+
+    data = np.zeros((4, 4, 4), dtype=np.uint8)
+    data[0, 0, 0] = 1
+    seg = _make_seg(tmp_path, data, zooms=(1.0, 1.0, 1.0))
+    labels_json = tmp_path / "labels.json"
+    labels_json.write_text(json.dumps({"1": "prostate"}))
+    sys.argv = ["volume", "--seg", str(seg), "--labels", str(labels_json)]
+    main()
+    out = capsys.readouterr().out
+    assert "prostate: 1.0 mm³" in out
+
+
+def test_volume_cli_invalid_labels_pair_nice_error(tmp_path, capsys):
+    """A malformed LABEL:NAME pair exits 1 with a clear message, not a traceback."""
+    from uroseg.tools.volume import main
+    import sys
+    import pytest
+
+    seg = _make_seg(tmp_path, np.zeros((4, 4, 4), dtype=np.uint8))
+    sys.argv = ["volume", "--seg", str(seg), "--labels", "notanumber:prostate"]
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 1
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    assert "notanumber" in err
+
+
+def test_volume_cli_unknown_model_nice_error(tmp_path, capsys):
+    """An unknown --model exits 1 with a clear message, not a traceback."""
+    from uroseg.tools.volume import main
+    import sys
+    import pytest
+
+    seg = _make_seg(tmp_path, np.zeros((4, 4, 4), dtype=np.uint8))
+    sys.argv = ["volume", "--seg", str(seg), "--model", "not_a_real_model"]
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 1
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    assert "not_a_real_model" in err
 
 
 def test_volume_public_api():
