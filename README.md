@@ -91,6 +91,7 @@ uroseg predict bladder  scan.nii.gz segs/
 # Volume — prints mm³ per label, or saves CSV for a folder
 uroseg volume --seg seg.nii.gz  --model prostate
 uroseg volume --seg segs/       --model prostate  --out volumes.csv
+uroseg volume --seg seg.nii.gz  --labels 1:prostate 2:tz 3:pz   # LABEL:NAME pairs (or a path to a JSON label file)
 
 # Extract common DICOM tags to CSV
 uroseg dcminfo --input dicom_dir/       --out metadata.csv
