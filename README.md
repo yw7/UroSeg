@@ -2,7 +2,7 @@
 
 Automated segmentation of urological anatomy from MRI/CT.
 
-<img width="488" height="415" alt="Image" src="https://github.com/user-attachments/assets/1ccad12b-7dc2-45bc-8399-ccecb591437b" />
+<img width="1612" height="327" alt="UroSeg_Prev" src="https://github.com/user-attachments/assets/5fe3f2e6-1651-4033-8f0f-bc47ef17ffdf" />
 
 ---
 
