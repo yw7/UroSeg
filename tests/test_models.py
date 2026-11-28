@@ -532,7 +532,7 @@ def test_prostate_class_attrs():
 
     p = Prostate()
     assert p.name == "prostate"
-    assert p.nnunet_task == "Dataset101_Prostate"
+    assert p.nnunet_task == "Dataset101_prostate"
     assert p.labels["background"] == 0
     assert isinstance(p.labels["prostate"], list)
     assert p.post_nearest_label is True
@@ -580,7 +580,7 @@ def test_compat_model_attr():
     from uroseg.models.prostate import MODEL, NNUNET_TASK
 
     assert MODEL.name == "prostate"
-    assert NNUNET_TASK == "Dataset101_Prostate"
+    assert NNUNET_TASK == "Dataset101_prostate"
 
 
 def test_run_predict_array_returns_image(tmp_path):

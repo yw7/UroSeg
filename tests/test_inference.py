@@ -401,7 +401,7 @@ def test_load_model_module_called_for_valid_organ():
 
     mod = load_model_module("prostate")
     assert mod.MODEL.name == "prostate"
-    assert mod.NNUNET_TASK == "Dataset101_Prostate"
+    assert mod.NNUNET_TASK == "Dataset101_prostate"
 
 
 def test_load_model_module_invalid_organ_raises():
