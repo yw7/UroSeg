@@ -436,7 +436,7 @@ def test_helpers_setup_env_sets_vars(tmp_path):
 def test_helpers_extract_dataset_id():
     from uroseg.nnunet.helpers import extract_dataset_id
 
-    assert extract_dataset_id("Dataset101_Prostate") == 101
+    assert extract_dataset_id("Dataset101_prostate") == 101
     assert extract_dataset_id("Dataset010_Bladder") == 10
 
 
