@@ -700,6 +700,34 @@ def test_init_predictor_initializes_from_folder(tmp_path):
     mock_predictor.initialize_from_trained_model_folder.assert_called_once()
 
 
+def test_init_predictor_overrides_trainer_lookup(tmp_path):
+    """Both the nnunetv2 <=2.6 and >=2.7 trainer lookups are replaced."""
+    import sys
+    from unittest.mock import MagicMock, patch
+    from uroseg.nnunet.helpers import _default_trainer_class, _init_predictor
+
+    fold_dir = tmp_path / "trainer" / "fold_0"
+    fold_dir.mkdir(parents=True)
+
+    mock_nnunet = MagicMock()
+    mock_torch = MagicMock()
+    mock_torch.cuda.is_available.return_value = False
+
+    with patch.dict(
+        sys.modules,
+        {
+            "torch": mock_torch,
+            "nnunetv2": MagicMock(),
+            "nnunetv2.inference": MagicMock(predict_from_raw_data=mock_nnunet),
+            "nnunetv2.inference.predict_from_raw_data": mock_nnunet,
+        },
+    ):
+        _init_predictor(tmp_path, fold=0, device="cpu")
+
+    assert mock_nnunet.recursive_find_python_class is _default_trainer_class
+    assert mock_nnunet.recursive_find_trainer_class_by_name is _default_trainer_class
+
+
 def test_run_inference_calls_predict_single(tmp_path):
     """_run_inference passes (1,z,y,x) array to nnunet; returns seg in nibabel [x,y,z] shape."""
     import numpy as np

@@ -49,10 +49,18 @@ def _suppress_nnunet():
                 os.environ[k] = v
 
 
-def _default_trainer_class(folder, class_name, current_module):
+def _default_trainer_class(*args, **kwargs):
     from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
 
     return nnUNetTrainer
+
+
+# nnunetv2 <=2.6 looks the trainer up via recursive_find_python_class(folder, name, module);
+# >=2.7 uses recursive_find_trainer_class_by_name(name).
+_TRAINER_LOOKUP_NAMES = (
+    "recursive_find_python_class",
+    "recursive_find_trainer_class_by_name",
+)
 
 
 def _init_predictor(model_dir: Path, fold: int = 0, device: str = "cuda"):
@@ -72,7 +80,9 @@ def _init_predictor(model_dir: Path, fold: int = 0, device: str = "cuda"):
         # Checkpoints record the training trainer (e.g. nnUNetTrainerDAExtGPU from
         # AugLab). Only the network architecture is needed at inference and it is
         # identical in the default nnUNetTrainer, so AugLab is not required.
-        _pfrd.recursive_find_python_class = _default_trainer_class
+        for name in _TRAINER_LOOKUP_NAMES:
+            if hasattr(_pfrd, name):
+                setattr(_pfrd, name, _default_trainer_class)
 
         predictor = nnUNetPredictor(
             tile_step_size=0.5,
