@@ -49,6 +49,12 @@ def _suppress_nnunet():
                 os.environ[k] = v
 
 
+def _default_trainer_class(folder, class_name, current_module):
+    from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
+
+    return nnUNetTrainer
+
+
 def _init_predictor(model_dir: Path, fold: int = 0, device: str = "cuda"):
     """Create and initialize an nnUNetPredictor (suppresses nnunet output)."""
     import torch
@@ -60,7 +66,13 @@ def _init_predictor(model_dir: Path, fold: int = 0, device: str = "cuda"):
 
     fold_dir, checkpoint_name = _resolve_fold_dir(model_dir, fold)
     with _suppress_nnunet():
+        from nnunetv2.inference import predict_from_raw_data as _pfrd
         from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
+
+        # Checkpoints record the training trainer (e.g. nnUNetTrainerDAExtGPU from
+        # AugLab). Only the network architecture is needed at inference and it is
+        # identical in the default nnUNetTrainer, so AugLab is not required.
+        _pfrd.recursive_find_python_class = _default_trainer_class
 
         predictor = nnUNetPredictor(
             tile_step_size=0.5,

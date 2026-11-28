@@ -120,7 +120,12 @@ def main() -> None:
     else:
         print(f"Preprocessing already done ({n_pkl} samples), skipping.")
 
-    from auglab.add_trainer import add_trainer as _add_trainer
+    try:
+        from auglab.add_trainer import add_trainer as _add_trainer
+    except ImportError:
+        sys.exit(
+            "Training requires AugLab. Install it with: pip install 'uroseg[train]'"
+        )
 
     _add_trainer("nnUNetTrainerDAExt")
 

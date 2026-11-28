@@ -37,6 +37,9 @@ Development install:
 ```bash
 git clone https://github.com/yw7/uroseg && cd uroseg
 pip install -e .
+
+# Only needed for training (AugLab augmentation)
+pip install -e ".[train]"
 ```
 
 ---
@@ -218,6 +221,8 @@ _REGISTRY = {cls.name: cls for cls in [Prostate, Bladder, Kidney]}
 ```
 
 ### 4. Train
+
+Training requires the optional AugLab dependency: `pip install "uroseg[train]"` (or `pip install -e ".[train]"`).
 
 ```bash
 uroseg train nnunet kidney
