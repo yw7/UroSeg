@@ -10,10 +10,19 @@ import pytest
 @pytest.fixture(autouse=True)
 def _stub_nnunetv2(monkeypatch):
     """nnunetv2 is not installed in the dev environment; stub it so
-    auglab.add_trainer can be imported without ModuleNotFoundError."""
+    smauglab.add_trainer can be imported without ModuleNotFoundError."""
     import sys
 
     monkeypatch.setitem(sys.modules, "nnunetv2", MagicMock())
+
+
+@pytest.fixture(autouse=True)
+def _stub_aug_config_validation():
+    """Real SmaugLab validation runs in a clean interpreter in
+    test_bundled_aug_config_is_valid_smauglab: other test modules swap
+    sys.modules entries, which can leave SmaugLab's registry empty here."""
+    with patch("smauglab.config.validate_file", return_value=[]):
+        yield
 
 
 @pytest.fixture
@@ -177,7 +186,7 @@ def test_train_generates_dataset_json(tmp_path):
     mock_module.MODEL = ProstateSubModel()
 
     with (
-        patch("auglab.add_trainer.add_trainer"),
+        patch("smauglab.add_trainer.add_trainer"),
         patch("uroseg.nnunet.train.subprocess.run") as mock_run,
         patch("uroseg.utils.utils.load_model_module") as mock_load_module,
     ):
@@ -229,7 +238,7 @@ def test_train_calls_nnunet_train(tmp_path):
     mock_module.MODEL = Bladder()
 
     with (
-        patch("auglab.add_trainer.add_trainer"),
+        patch("smauglab.add_trainer.add_trainer"),
         patch("uroseg.nnunet.train.subprocess.run") as mock_run,
         patch("uroseg.utils.utils.load_model_module") as mock_load_module,
     ):
@@ -287,7 +296,7 @@ def test_train_skips_preprocess_if_done(tmp_path):
     mock_module.MODEL = Bladder()
 
     with (
-        patch("auglab.add_trainer.add_trainer"),
+        patch("smauglab.add_trainer.add_trainer"),
         patch("uroseg.nnunet.train.subprocess.run") as mock_run,
         patch("uroseg.utils.utils.load_model_module") as mock_load_module,
     ):
@@ -316,7 +325,7 @@ def test_train_skips_preprocess_if_done(tmp_path):
     assert "nnUNetv2_preprocess" not in called_cmds
 
 
-def test_train_sets_auglab_config_env(tmp_path):
+def test_train_sets_aug_config_env(tmp_path):
     from uroseg.nnunet.train import main
     from uroseg.models.bladder import Bladder
 
@@ -329,15 +338,19 @@ def test_train_sets_auglab_config_env(tmp_path):
     )
     (tmp_path / "nnUNet" / "preprocessed" / "Dataset010_Bladder").mkdir(parents=True)
 
-    auglab_cfg = tmp_path / "auglab.json"
-    auglab_cfg.write_text('{"augmentations": []}')
+    import shutil
+    from importlib.resources import files
+    import uroseg.resources.smauglab as aug_res
+
+    aug_cfg = tmp_path / "aug.json"
+    shutil.copy(str(files(aug_res) / "transform_params_gpu.json"), aug_cfg)
 
     captured_env = {}
 
     def capture_run(cmd, **kwargs):
         if cmd[0] == "nnUNetv2_train":
-            captured_env["AUGLAB_PARAMS_GPU_JSON"] = os.environ.get(
-                "AUGLAB_PARAMS_GPU_JSON"
+            captured_env["SMAUGLAB_PARAMS_JSON"] = os.environ.get(
+                "SMAUGLAB_PARAMS_JSON"
             )
 
     # Create a mock module
@@ -346,7 +359,7 @@ def test_train_sets_auglab_config_env(tmp_path):
     mock_module.MODEL = Bladder()
 
     with (
-        patch("auglab.add_trainer.add_trainer"),
+        patch("smauglab.add_trainer.add_trainer"),
         patch("uroseg.nnunet.train.subprocess.run", side_effect=capture_run),
         patch("uroseg.utils.utils.load_model_module") as mock_load_module,
     ):
@@ -364,13 +377,97 @@ def test_train_sets_auglab_config_env(tmp_path):
                 "0",
                 "--training-dir",
                 str(tmp_path),
-                "--auglab-config",
-                str(auglab_cfg),
+                "--aug-config",
+                str(aug_cfg),
             ],
         ):
             main()
 
-    assert captured_env.get("AUGLAB_PARAMS_GPU_JSON") == str(auglab_cfg)
+    assert captured_env.get("SMAUGLAB_PARAMS_JSON") == str(aug_cfg.resolve())
+
+
+def test_train_rejects_flat_auglab_config(tmp_path):
+    """A pre-SmaugLab flat config fails fast, before nnUNetv2_train starts."""
+    from uroseg.nnunet.train import main
+    from uroseg.models.bladder import Bladder
+
+    raw_dir = tmp_path / "nnUNet" / "raw" / "Dataset010_Bladder"
+    images_tr = raw_dir / "imagesTr"
+    images_tr.mkdir(parents=True)
+    nib.save(
+        nib.Nifti1Image(np.zeros((5, 5, 5), dtype=np.int16), np.eye(4)),
+        images_tr / "case_000_0000.nii.gz",
+    )
+    (tmp_path / "nnUNet" / "preprocessed" / "Dataset010_Bladder").mkdir(parents=True)
+
+    auglab_cfg = tmp_path / "auglab.json"
+    auglab_cfg.write_text('{"FlipTransform": {"probability": 0.5}}')
+    problems = ["unknown top-level key 'FlipTransform'"]
+
+    called = []
+
+    def capture_run(cmd, **kwargs):
+        called.append(cmd[0])
+
+    # Create a mock module
+    mock_module = MagicMock()
+    mock_module.NNUNET_TASK = "Dataset010_Bladder"
+    mock_module.MODEL = Bladder()
+
+    with (
+        patch("smauglab.add_trainer.add_trainer"),
+        patch("smauglab.config.validate_file", return_value=problems),
+        patch("uroseg.nnunet.train.subprocess.run", side_effect=capture_run),
+        patch("uroseg.utils.utils.load_model_module") as mock_load_module,
+    ):
+        mock_load_module.return_value = mock_module
+
+        import sys
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "uroseg",
+                "bladder",
+                "--training-dir",
+                str(tmp_path),
+                "--auglab-config",
+                str(auglab_cfg),
+            ],
+        ):
+            with pytest.raises(SystemExit, match="Invalid SmaugLab config"):
+                main()
+
+    assert "nnUNetv2_train" not in called
+
+
+def test_bundled_aug_config_is_valid_smauglab(tmp_path):
+    """The bundled config passes SmaugLab's strict validator, and a flat
+    AugLab-era config does not. Run in a fresh interpreter (see the stub
+    fixture above)."""
+    import subprocess
+    import sys
+    from importlib.resources import files
+    import uroseg.resources.smauglab as aug_res
+
+    bundled = str(files(aug_res) / "transform_params_gpu.json")
+    flat = tmp_path / "flat.json"
+    flat.write_text('{"FlipTransform": {"probability": 0.5}}')
+    code = (
+        "import sys, json\n"
+        "from smauglab.config import validate_file\n"
+        "print(json.dumps([validate_file(p) for p in sys.argv[1:]]))\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code, bundled, str(flat)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    bundled_problems, flat_problems = json.loads(out.stdout.strip().splitlines()[-1])
+    assert bundled_problems == []
+    assert flat_problems
 
 
 def test_train_fails_when_no_images_tr(tmp_path):
@@ -415,7 +512,7 @@ def test_train_cli_help():
     assert result.returncode == 0
     assert "organ" in result.stdout
     assert "--fold" in result.stdout
-    assert "--auglab-config" in result.stdout
+    assert "--aug-config" in result.stdout
 
 
 # ── nnunet.helpers tests ────────────────────────────────────────────────────
@@ -477,7 +574,7 @@ def test_train_nnunet_main_accepts_training_dir(tmp_path):
 
     with (
         patch("uroseg.nnunet.train.subprocess.run"),
-        patch("auglab.add_trainer.add_trainer"),
+        patch("smauglab.add_trainer.add_trainer"),
         patch("uroseg.utils.utils.load_model_module") as mock_load,
     ):
         mock_load.return_value = MagicMock(
@@ -514,7 +611,7 @@ def test_train_nnunet_default_training_dir_is_cwd(tmp_path, monkeypatch):
 
     with (
         patch("uroseg.nnunet.train.subprocess.run"),
-        patch("auglab.add_trainer.add_trainer"),
+        patch("smauglab.add_trainer.add_trainer"),
         patch("uroseg.utils.utils.load_model_module") as mock_load,
     ):
         mock_load.return_value = MagicMock(

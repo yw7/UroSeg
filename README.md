@@ -38,7 +38,7 @@ Development install:
 git clone https://github.com/yw7/uroseg && cd uroseg
 pip install -e .
 
-# Only needed for training (AugLab augmentation)
+# Only needed for training (SmaugLab augmentation)
 pip install -e ".[train]"
 ```
 
@@ -222,13 +222,13 @@ _REGISTRY = {cls.name: cls for cls in [Prostate, Bladder, Kidney]}
 
 ### 4. Train
 
-Training requires the optional AugLab dependency: `pip install "uroseg[train]"` (or `pip install -e ".[train]"`).
+Training requires the optional [SmaugLab](https://github.com/neuropoly/SmaugLab) dependency (formerly AugLab): `pip install "uroseg[train]"` (or `pip install -e ".[train]"`).
 
 ```bash
 uroseg train nnunet kidney
 
-# With AugLab augmentation
-uroseg train nnunet kidney --auglab-config auglab.json
+# With a custom SmaugLab augmentation config
+uroseg train nnunet kidney --aug-config my_aug.json
 
 # Custom data path
 uroseg train nnunet kidney --data-dir /scratch/data
