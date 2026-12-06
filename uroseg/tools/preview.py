@@ -236,12 +236,13 @@ def _build_jpg_path(
     out_dir: Path,
     prefix: str,
     suffix: str,
-    orient: str = "sag",
+    orient: str | list[str] = "sag",
     sliceloc: float = 0.5,
     base_dir: Path | None = None,
 ) -> Path:
     stem = strip_nifti_ext(inp.name)
     rel = inp.parent.relative_to(base_dir) if base_dir else Path(".")
+    orient = orient if isinstance(orient, str) else "-".join(orient)
     return out_dir / rel / f"{prefix}{stem}{suffix}_{orient}_{sliceloc}.jpg"
 
 
@@ -249,7 +250,7 @@ def preview_file(
     img: Path | str,
     output: Path | str,
     seg: Path | str | None = None,
-    orient: str = "sag",
+    orient: str | list[str] = "sag",
     sliceloc: float = 0.5,
     label_text_right: dict[int, str] | None = None,
     label_text_left: dict[int, str] | None = None,
@@ -272,8 +273,6 @@ def preview_file(
     zooms = np.array(img_canon.header.get_zooms()[:3])
     img_3d = img_canon.data
 
-    axis = {"sag": 0, "cor": 1, "ax": 2}[orient]
-
     # Load seg; use it directly when it shares the image space, resample otherwise
     seg_3d = None
     if seg:
@@ -290,25 +289,48 @@ def preview_file(
             )
             seg_3d = resampled.data.round().astype(np.uint8)
 
-    idx = _compute_idx(img_3d.shape[axis], sliceloc)
-    if sliceloc_seg and seg_3d is not None:
-        idx = _seg_bbox_idx(seg_3d, axis, sliceloc, idx)
+    # One panel per orientation, joined side by side with no gap
+    panels = []
+    for o in [orient] if isinstance(orient, str) else orient:
+        axis = {"sag": 0, "cor": 1, "ax": 2}[o]
+        idx = _compute_idx(img_3d.shape[axis], sliceloc)
+        if sliceloc_seg and seg_3d is not None:
+            idx = _seg_bbox_idx(seg_3d, axis, sliceloc, idx)
 
-    img_slice = _zoom_slice(np.take(img_3d, idx, axis=axis), zooms, axis, order=3)
-    seg_slice = (
-        _zoom_slice(np.take(seg_3d, idx, axis=axis), zooms, axis, order=0)
-        .round()
-        .astype(np.uint8)
-        if seg_3d is not None
-        else None
-    )
+        img_slice = _zoom_slice(np.take(img_3d, idx, axis=axis), zooms, axis, order=3)
+        seg_slice = (
+            _zoom_slice(np.take(seg_3d, idx, axis=axis), zooms, axis, order=0)
+            .round()
+            .astype(np.uint8)
+            if seg_3d is not None
+            else None
+        )
 
-    rgb = preview(
-        img_slice,
-        seg_slice,
-        label_text_right=label_text_right,
-        label_text_left=label_text_left,
-        contour=contour,
+        panels.append(
+            preview(
+                img_slice,
+                seg_slice,
+                label_text_right=label_text_right,
+                label_text_left=label_text_left,
+                contour=contour,
+            )
+        )
+
+    # Pad shorter panels with black (vertically centered) to a common height
+    h = max(pnl.shape[0] for pnl in panels)
+    rgb = np.concatenate(
+        [
+            np.pad(
+                pnl,
+                (
+                    ((h - pnl.shape[0]) // 2, (h - pnl.shape[0] + 1) // 2),
+                    (0, 0),
+                    (0, 0),
+                ),
+            )
+            for pnl in panels
+        ],
+        axis=1,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     PILImage.fromarray(rgb).save(str(output_path), quality=95)
@@ -319,7 +341,7 @@ def preview_dir(
     img_dir: Path | str,
     output_dir: Path | str,
     seg_dir: Path | str | None = None,
-    orient: str = "sag",
+    orient: str | list[str] = "sag",
     sliceloc: float = 0.5,
     label_text_right: dict[int, str] | None = None,
     label_text_left: dict[int, str] | None = None,
@@ -395,9 +417,11 @@ def main() -> None:
     parser.add_argument(
         "--orient",
         "-t",
-        default="sag",
+        nargs="+",
+        default=["sag"],
         choices=["sag", "ax", "cor"],
-        help="Slice orientation: sag (sagittal, default), ax (axial), cor (coronal)",
+        help="Slice orientation(s): sag (sagittal, default), ax (axial), cor (coronal); "
+        "several (e.g. -t ax sag cor) are joined side by side in one image",
     )
     parser.add_argument(
         "--sliceloc",
