@@ -78,8 +78,9 @@ def _init_predictor(model_dir: Path, fold: int = 0, device: str = "cuda"):
         from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
 
         # Checkpoints record the training trainer (e.g. nnUNetTrainerDAExtGPU from
-        # AugLab). Only the network architecture is needed at inference and it is
-        # identical in the default nnUNetTrainer, so AugLab is not required.
+        # SmaugLab, formerly AugLab). Only the network architecture is needed at
+        # inference and it is identical in the default nnUNetTrainer, so SmaugLab
+        # is not required.
         for name in _TRAINER_LOOKUP_NAMES:
             if hasattr(_pfrd, name):
                 setattr(_pfrd, name, _default_trainer_class)

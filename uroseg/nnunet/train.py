@@ -19,10 +19,29 @@ def _count_files(directory: Path, pattern: str) -> int:
     return len(list(directory.glob(pattern)))
 
 
+#: Env var SmaugLab's trainer reads its augmentation config from.
+AUG_CONFIG_ENV = "SMAUGLAB_PARAMS_JSON"
+#: Earlier names, honoured if a user already exported one.
+_LEGACY_AUG_CONFIG_ENVS = ("SMAUGLAB_PARAMS_GPU_JSON", "AUGLAB_PARAMS_GPU_JSON")
+
+
+def _resolve_aug_config(cli_path: str | None) -> str:
+    """CLI flag, then an exported env var, then the bundled UroSeg config."""
+    if cli_path:
+        return str(Path(cli_path).resolve())
+    for name in (AUG_CONFIG_ENV, *_LEGACY_AUG_CONFIG_ENVS):
+        if os.environ.get(name):
+            return os.environ[name]
+    from importlib.resources import files as _res_files
+    import uroseg.resources.smauglab as _aug_res
+
+    return str(_res_files(_aug_res) / "transform_params_gpu.json")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="uroseg train nnunet",
-        description="Train a UroSeg model with nnU-Net and AugLab augmentation.",
+        description="Train a UroSeg model with nnU-Net and SmaugLab augmentation.",
     )
     parser.add_argument("organ", help="Organ name matching uroseg/models/<organ>.py")
     parser.add_argument(
@@ -33,9 +52,12 @@ def main() -> None:
         help="nnU-Net fold number (0–4, default: 0)",
     )
     parser.add_argument(
+        "--aug-config",
         "--auglab-config",
+        dest="aug_config",
         default=None,
-        help="Path to AugLab GPU augmentation config JSON (optional)",
+        help="Path to a SmaugLab augmentation config JSON (optional; "
+        "default: the bundled UroSeg config)",
     )
     parser.add_argument(
         "--device",
@@ -121,22 +143,27 @@ def main() -> None:
         print(f"Preprocessing already done ({n_pkl} samples), skipping.")
 
     try:
-        from auglab.add_trainer import add_trainer as _add_trainer
+        from smauglab.add_trainer import add_trainer as _add_trainer
+        from smauglab.config import validate_file as _validate_aug_config
     except ImportError:
         sys.exit(
-            "Training requires AugLab. Install it with: pip install 'uroseg[train]'"
+            "Training requires SmaugLab. Install it with: pip install 'uroseg[train]'"
         )
 
-    _add_trainer("nnUNetTrainerDAExt")
+    # overwrite=True: an older AugLab copy of this trainer module may already sit
+    # inside nnunetv2 under the same file name, and it imports the old `auglab`.
+    _add_trainer("nnUNetTrainerDAExt", overwrite=True)
 
-    if args.auglab_config:
-        os.environ["AUGLAB_PARAMS_GPU_JSON"] = str(args.auglab_config)
-    elif "AUGLAB_PARAMS_GPU_JSON" not in os.environ:
-        from importlib.resources import files as _res_files
-        import uroseg.resources.auglab as _auglab_res
-
-        bundled = _res_files(_auglab_res) / "transform_params_gpu.json"
-        os.environ["AUGLAB_PARAMS_GPU_JSON"] = str(bundled)
+    aug_config = _resolve_aug_config(args.aug_config)
+    problems = _validate_aug_config(aug_config)
+    if problems:
+        sys.exit(
+            f"Invalid SmaugLab config {aug_config}:\n  - "
+            + "\n  - ".join(problems)
+            + "\nFlat AugLab configs must be converted to the sectioned SmaugLab "
+            "format; see uroseg/resources/smauglab/transform_params_gpu.json."
+        )
+    os.environ[AUG_CONFIG_ENV] = aug_config
 
     results_dir = training_path / "nnUNet" / "results"
     exports_dir = training_path / "nnUNet" / "exports"
