@@ -1061,6 +1061,93 @@ def test_preview_cli_sliceloc_seg(img_file, seg_file, tmp_path):
     assert (out / "img_sag_0.5.jpg").exists()
 
 
+@pytest.fixture
+def aniso_pair(tmp_path):
+    """Anisotropic 8x6x5 volume at 2x1x3 mm, chosen so every view differs.
+
+    Panel (H, W) after resampling to physical spacing:
+      ax  -> (6, 16), sag -> (15, 6), cor -> (15, 16)
+    so the ax panel is 9 px shorter than the tallest (odd difference).
+    """
+    affine = np.diag([2.0, 1.0, 3.0, 1.0])
+    rng = np.random.default_rng(0)
+    data = rng.integers(100, 1000, (8, 6, 5)).astype(np.int16)
+    seg = np.zeros((8, 6, 5), dtype=np.uint8)
+    seg[2:6, 1:5, 1:4] = 1
+    img_path = tmp_path / "in" / "case_0000.nii.gz"
+    seg_path = tmp_path / "seg" / "case.nii.gz"
+    img_path.parent.mkdir()
+    seg_path.parent.mkdir()
+    nib.save(nib.Nifti1Image(data, affine), img_path)
+    nib.save(nib.Nifti1Image(seg, affine), seg_path)
+    return img_path, seg_path
+
+
+def test_preview_cli_multi_orient_joined(aniso_pair, tmp_path):
+    """-t ax sag cor writes one joined JPG named with the orientations in order."""
+    from PIL import Image as PILImage
+
+    img_path, seg_path = aniso_pair
+    out = tmp_path / "out"
+    result = run_uroseg(
+        "preview",
+        "-i",
+        str(img_path.parent),
+        "-s",
+        str(seg_path.parent),
+        "-o",
+        str(out),
+        "-t",
+        "ax",
+        "sag",
+        "cor",
+        "--sliceloc-seg",
+        "--contour",
+        "-r",
+    )
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in out.iterdir()) == ["case_0000_ax-sag-cor_0.5.jpg"]
+    # Width = 16 + 6 + 16, height = tallest panel (15)
+    assert PILImage.open(out / "case_0000_ax-sag-cor_0.5.jpg").size == (38, 15)
+
+
+def test_preview_file_multi_orient_layout(aniso_pair, tmp_path, monkeypatch):
+    """Joined preview = single-orient panels in order, no gap, black-padded
+    and vertically centered (odd difference: extra row goes to the bottom)."""
+    import uroseg.tools.preview as pv
+
+    captured = []
+    real_fromarray = pv.PILImage.fromarray
+
+    def capture(arr, *a, **kw):
+        captured.append(np.array(arr))
+        return real_fromarray(arr, *a, **kw)
+
+    monkeypatch.setattr(pv.PILImage, "fromarray", capture)
+
+    img_path, seg_path = aniso_pair
+    kw = dict(seg=seg_path, sliceloc_seg=True, contour=True, overwrite=True)
+
+    def render(orient, name):
+        captured.clear()
+        pv.preview_file(img_path, tmp_path / f"{name}.jpg", orient=orient, **kw)
+        return captured[-1]
+
+    singles = [render(o, o) for o in ("ax", "sag", "cor")]
+    assert [s.shape[:2] for s in singles] == [(6, 16), (15, 6), (15, 16)]
+    joined = render(["ax", "sag", "cor"], "joined")
+
+    assert joined.shape == (15, 38, 3)
+    ax, sag, cor = singles
+    # ax: 9 rows of padding -> 4 on top, 5 on bottom, all pure black
+    assert np.array_equal(joined[4:10, 0:16], ax)
+    assert not joined[:4, 0:16].any()
+    assert not joined[10:, 0:16].any()
+    # sag and cor fill the full height, directly adjacent (no gap)
+    assert np.array_equal(joined[:, 16:22], sag)
+    assert np.array_equal(joined[:, 22:38], cor)
+
+
 def test_preview_file_different_origin_seg_resampled(tmp_path):
     """Seg with same shape but different origin is resampled, not used raw.
 
