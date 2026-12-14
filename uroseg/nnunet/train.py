@@ -112,7 +112,10 @@ def main() -> None:
         )
 
     aug_config = _resolve_aug_config(args.aug_config)
-    problems = _validate_aug_config(aug_config)
+    try:
+        problems = _validate_aug_config(aug_config)
+    except OSError as e:
+        problems = [f"cannot read file: {e}"]
     if problems:
         sys.exit(
             f"Invalid SmaugLab config {aug_config}:\n  - "

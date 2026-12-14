@@ -442,6 +442,63 @@ def test_train_rejects_flat_auglab_config(tmp_path):
     mock_add_trainer.assert_not_called()
 
 
+def test_train_rejects_missing_aug_config(tmp_path):
+    """A missing config path gives the config diagnostic, not a traceback."""
+    from uroseg.nnunet.train import main
+    from uroseg.models.bladder import Bladder
+
+    raw_dir = tmp_path / "nnUNet" / "raw" / "Dataset010_Bladder"
+    images_tr = raw_dir / "imagesTr"
+    images_tr.mkdir(parents=True)
+    nib.save(
+        nib.Nifti1Image(np.zeros((5, 5, 5), dtype=np.int16), np.eye(4)),
+        images_tr / "case_000_0000.nii.gz",
+    )
+    auglab_cfg = tmp_path / "missing.json"
+
+    called = []
+
+    def capture_run(cmd, **kwargs):
+        called.append(cmd[0])
+
+    # Create a mock module
+    mock_module = MagicMock()
+    mock_module.NNUNET_TASK = "Dataset010_Bladder"
+    mock_module.MODEL = Bladder()
+
+    with (
+        patch("smauglab.add_trainer.add_trainer") as mock_add_trainer,
+        patch(
+            "smauglab.config.validate_file",
+            side_effect=FileNotFoundError(2, "No such file or directory"),
+        ),
+        patch("uroseg.nnunet.train.subprocess.run", side_effect=capture_run),
+        patch("uroseg.utils.utils.load_model_module") as mock_load_module,
+    ):
+        mock_load_module.return_value = mock_module
+
+        import sys
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "uroseg",
+                "bladder",
+                "--training-dir",
+                str(tmp_path),
+                "--auglab-config",
+                str(auglab_cfg),
+            ],
+        ):
+            with pytest.raises(SystemExit, match="cannot read file"):
+                main()
+
+    # Unprocessed dataset: fingerprint/plan/preprocess would all run otherwise.
+    assert called == []
+    mock_add_trainer.assert_not_called()
+
+
 def test_bundled_aug_config_is_valid_smauglab(tmp_path):
     """The bundled config passes SmaugLab's strict validator, and a flat
     AugLab-era config does not. Run in a fresh interpreter (see the stub
