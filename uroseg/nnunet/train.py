@@ -103,6 +103,29 @@ def main() -> None:
     (raw_dir / "dataset.json").write_text(json.dumps(dataset_json, indent=2))
     print(f"Generated {raw_dir / 'dataset.json'}")
 
+    try:
+        from smauglab.add_trainer import add_trainer as _add_trainer
+        from smauglab.config import validate_file as _validate_aug_config
+    except ImportError:
+        sys.exit(
+            "Training requires SmaugLab. Install it with: pip install 'uroseg[train]'"
+        )
+
+    aug_config = _resolve_aug_config(args.aug_config)
+    problems = _validate_aug_config(aug_config)
+    if problems:
+        sys.exit(
+            f"Invalid SmaugLab config {aug_config}:\n  - "
+            + "\n  - ".join(problems)
+            + "\nFlat AugLab configs must be converted to the sectioned SmaugLab "
+            "format; see uroseg/resources/smauglab/transform_params_gpu.json."
+        )
+    os.environ[AUG_CONFIG_ENV] = aug_config
+
+    # overwrite=True: an older AugLab copy of this trainer module may already sit
+    # inside nnunetv2 under the same file name, and it imports the old `auglab`.
+    _add_trainer("nnUNetTrainerDAExt", overwrite=True)
+
     preprocessed_dir = training_path / "nnUNet" / "preprocessed" / nnunet_task
 
     if not (preprocessed_dir / "dataset_fingerprint.json").exists():
@@ -141,29 +164,6 @@ def main() -> None:
         )
     else:
         print(f"Preprocessing already done ({n_pkl} samples), skipping.")
-
-    try:
-        from smauglab.add_trainer import add_trainer as _add_trainer
-        from smauglab.config import validate_file as _validate_aug_config
-    except ImportError:
-        sys.exit(
-            "Training requires SmaugLab. Install it with: pip install 'uroseg[train]'"
-        )
-
-    # overwrite=True: an older AugLab copy of this trainer module may already sit
-    # inside nnunetv2 under the same file name, and it imports the old `auglab`.
-    _add_trainer("nnUNetTrainerDAExt", overwrite=True)
-
-    aug_config = _resolve_aug_config(args.aug_config)
-    problems = _validate_aug_config(aug_config)
-    if problems:
-        sys.exit(
-            f"Invalid SmaugLab config {aug_config}:\n  - "
-            + "\n  - ".join(problems)
-            + "\nFlat AugLab configs must be converted to the sectioned SmaugLab "
-            "format; see uroseg/resources/smauglab/transform_params_gpu.json."
-        )
-    os.environ[AUG_CONFIG_ENV] = aug_config
 
     results_dir = training_path / "nnUNet" / "results"
     exports_dir = training_path / "nnUNet" / "exports"

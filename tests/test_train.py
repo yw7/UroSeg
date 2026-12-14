@@ -387,7 +387,7 @@ def test_train_sets_aug_config_env(tmp_path):
 
 
 def test_train_rejects_flat_auglab_config(tmp_path):
-    """A pre-SmaugLab flat config fails fast, before nnUNetv2_train starts."""
+    """A pre-SmaugLab flat config fails fast, before any nnU-Net job or trainer copy."""
     from uroseg.nnunet.train import main
     from uroseg.models.bladder import Bladder
 
@@ -398,8 +398,6 @@ def test_train_rejects_flat_auglab_config(tmp_path):
         nib.Nifti1Image(np.zeros((5, 5, 5), dtype=np.int16), np.eye(4)),
         images_tr / "case_000_0000.nii.gz",
     )
-    (tmp_path / "nnUNet" / "preprocessed" / "Dataset010_Bladder").mkdir(parents=True)
-
     auglab_cfg = tmp_path / "auglab.json"
     auglab_cfg.write_text('{"FlipTransform": {"probability": 0.5}}')
     problems = ["unknown top-level key 'FlipTransform'"]
@@ -415,7 +413,7 @@ def test_train_rejects_flat_auglab_config(tmp_path):
     mock_module.MODEL = Bladder()
 
     with (
-        patch("smauglab.add_trainer.add_trainer"),
+        patch("smauglab.add_trainer.add_trainer") as mock_add_trainer,
         patch("smauglab.config.validate_file", return_value=problems),
         patch("uroseg.nnunet.train.subprocess.run", side_effect=capture_run),
         patch("uroseg.utils.utils.load_model_module") as mock_load_module,
@@ -439,7 +437,9 @@ def test_train_rejects_flat_auglab_config(tmp_path):
             with pytest.raises(SystemExit, match="Invalid SmaugLab config"):
                 main()
 
-    assert "nnUNetv2_train" not in called
+    # Unprocessed dataset: fingerprint/plan/preprocess would all run otherwise.
+    assert called == []
+    mock_add_trainer.assert_not_called()
 
 
 def test_bundled_aug_config_is_valid_smauglab(tmp_path):
