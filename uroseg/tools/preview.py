@@ -363,10 +363,10 @@ def preview_dir(
     keep_structure: bool = True,
     sliceloc_seg: bool = False,
     contour: bool = False,
-    seed: int | None = None,
-    hide_seg: bool = False,
     n_jobs: int = 1,
     quiet: bool = False,
+    seed: int | None = None,
+    hide_seg: bool = False,
 ) -> list[ItemResult]:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
     segs = (
