@@ -1148,6 +1148,53 @@ def test_preview_file_multi_orient_layout(aniso_pair, tmp_path, monkeypatch):
     assert np.array_equal(joined[:, 22:38], cor)
 
 
+def test_label_color_seed():
+    """seed=None keeps the original per-label colors; a seed changes them."""
+    from uroseg.tools.preview import _label_color
+
+    for lbl in (1, 2, 7):
+        rs = np.random.RandomState(np.random.MT19937(np.random.SeedSequence(lbl * 10)))
+        assert _label_color(lbl) == tuple(int(x) for x in rs.randint(0, 255, 3))
+        assert _label_color(lbl, 1) == _label_color(lbl, 1)
+        assert _label_color(lbl, 1) != _label_color(lbl)
+        assert _label_color(lbl, 1) != _label_color(lbl, 2)
+
+
+def test_preview_file_hide_seg(aniso_pair, tmp_path, monkeypatch):
+    """hide_seg: slice chosen by the seg, but only the image is drawn."""
+    import uroseg.tools.preview as pv
+
+    captured = []
+    real_fromarray = pv.PILImage.fromarray
+
+    def capture(arr, *a, **kw):
+        captured.append(np.array(arr))
+        return real_fromarray(arr, *a, **kw)
+
+    monkeypatch.setattr(pv.PILImage, "fromarray", capture)
+
+    img_path, seg_path = aniso_pair
+    orient = ["ax", "sag", "cor"]
+
+    def render(name, **kw):
+        pv.preview_file(
+            img_path, tmp_path / f"{name}.jpg", orient=orient, overwrite=True, **kw
+        )
+        return captured[-1]
+
+    # sliceloc=0.0 on the seg extent hits the same slices as 0.25 on the volume
+    seg_kw = dict(seg=seg_path, sliceloc=0.0, sliceloc_seg=True)
+    hidden = render("hidden", hide_seg=True, **seg_kw)
+    overlay = render("overlay", **seg_kw)
+    image_only = render("image_only", sliceloc=0.25)
+
+    assert np.array_equal(hidden, image_only)
+    assert not np.array_equal(hidden, overlay)
+    # Only seg pixels differ between the overlay and the hidden version
+    diff = np.any(hidden != overlay, axis=-1)
+    assert diff.any() and (overlay[diff] != 0).any()
+
+
 def test_preview_file_different_origin_seg_resampled(tmp_path):
     """Seg with same shape but different origin is resampled, not used raw.
 

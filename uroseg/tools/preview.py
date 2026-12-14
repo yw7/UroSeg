@@ -30,8 +30,9 @@ def _parse_label_text(args_list: list[str]) -> dict[int, str]:
     return {int(p.split(":")[0]): p.split(":", 1)[1] for p in args_list}
 
 
-def _label_color(label: int) -> tuple[int, int, int]:
-    rs = np.random.RandomState(np.random.MT19937(np.random.SeedSequence(label * 10)))
+def _label_color(label: int, seed: int | None = None) -> tuple[int, int, int]:
+    entropy = label * 10 if seed is None else [label * 10, seed]
+    rs = np.random.RandomState(np.random.MT19937(np.random.SeedSequence(entropy)))
     return tuple(int(x) for x in rs.randint(0, 255, 3))
 
 
@@ -94,6 +95,7 @@ def preview(
     label_text_left: dict[int, str] | None = None,
     sliceloc_seg: bool = False,
     contour: bool = False,
+    seed: int | None = None,
 ) -> np.ndarray:
     """Generate a single-slice RGB preview image.
 
@@ -118,6 +120,9 @@ def preview(
     contour:
         When ``True``, draw only the 1-pixel border of each label instead of
         the filled region.
+    seed:
+        Optional seed mixed into the per-label colors; ``None`` keeps the
+        default colors.
 
     Returns
     -------
@@ -157,7 +162,7 @@ def preview(
             if label_id == 0:
                 continue
             lbl = int(label_id)
-            colors[lbl] = _label_color(lbl)
+            colors[lbl] = _label_color(lbl, seed)
             mask = seg_slice == label_id
             if contour:
                 mask = mask & ~ndi.binary_erosion(mask, border_value=1)
@@ -259,6 +264,8 @@ def preview_file(
     overwrite: bool = False,
     sliceloc_seg: bool = False,
     contour: bool = False,
+    seed: int | None = None,
+    hide_seg: bool = False,
 ) -> Path:
     img_path = Path(img)
     output_path = Path(output)
@@ -309,10 +316,11 @@ def preview_file(
         panels.append(
             preview(
                 img_slice,
-                seg_slice,
+                None if hide_seg else seg_slice,
                 label_text_right=label_text_right,
                 label_text_left=label_text_left,
                 contour=contour,
+                seed=seed,
             )
         )
 
@@ -357,6 +365,8 @@ def preview_dir(
     contour: bool = False,
     n_jobs: int = 1,
     quiet: bool = False,
+    seed: int | None = None,
+    hide_seg: bool = False,
 ) -> list[ItemResult]:
     imgs = collect_niftis(img_dir, suffix=img_suffix, prefix=img_prefix)
     segs = (
@@ -387,6 +397,8 @@ def preview_dir(
             overwrite=overwrite,
             sliceloc_seg=sliceloc_seg,
             contour=contour,
+            seed=seed,
+            hide_seg=hide_seg,
         ),
         arg_tuples,
         desc="uroseg preview",
@@ -442,6 +454,19 @@ def main() -> None:
         "--contour",
         action="store_true",
         help="Draw label outlines (1-pixel border) instead of filled regions",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Seed for the label colors (default: fixed per-label colors)",
+    )
+    parser.add_argument(
+        "--hide-seg",
+        action="store_true",
+        dest="hide_seg",
+        help="Use the seg only to choose the slice (e.g. with --sliceloc-seg); "
+        "do not draw it, so the image matches the overlaid preview exactly",
     )
     parser.add_argument(
         "--label-text-right",
@@ -514,6 +539,8 @@ def main() -> None:
         keep_structure=not args.flat,
         sliceloc_seg=args.sliceloc_seg,
         contour=args.contour,
+        seed=args.seed,
+        hide_seg=args.hide_seg,
         n_jobs=args.max_workers,
         quiet=args.quiet,
     )
