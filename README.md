@@ -111,6 +111,8 @@ uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --orient cor  
 uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --sliceloc 0.3  # 30% along the axis
 uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --sliceloc-seg  # center slice on seg bounding box
 uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --contour       # draw label outlines instead of filled regions
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --seed 1        # different label colors
+uroseg preview --img scan.nii.gz --seg seg.nii.gz --out previews/ --sliceloc-seg --hide-seg  # same seg-centered slice, image only
 
 # Crop image to segmentation bounding box
 uroseg crop --img scan.nii.gz --seg seg.nii.gz --out cropped/
