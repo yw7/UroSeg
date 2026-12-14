@@ -16,7 +16,7 @@ _COMMANDS = {
     "convert": "Convert DICOM/nrrd/other formats to nii.gz",
     "install": "Download model weights",
     "predict <model>": "Run raw model inference only (no volumes)",
-    "train nnunet": "Train with nnU-Net + AugLab",
+    "train nnunet": "Train with nnU-Net + SmaugLab",
 }
 
 

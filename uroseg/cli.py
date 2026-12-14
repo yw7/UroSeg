@@ -77,8 +77,8 @@ def _run_install() -> None:
 
 
 def _train_dispatch_wrapper() -> None:
-    _ENGINES = {"nnunet": "Train with nnU-Net + AugLab"}
-    _HELP = "Usage: uroseg train <engine> ORGAN [options]\nEngines:\n  nnunet    Train with nnU-Net + AugLab"
+    _ENGINES = {"nnunet": "Train with nnU-Net + SmaugLab"}
+    _HELP = "Usage: uroseg train <engine> ORGAN [options]\nEngines:\n  nnunet    Train with nnU-Net + SmaugLab"
     argv = sys.argv[1:]
     if argv and argv[0] in ("-h", "--help"):
         print(_HELP)

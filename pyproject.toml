@@ -21,8 +21,9 @@ dependencies = [
 
 [project.optional-dependencies]
 train = [
-    "auglab @ git+https://github.com/neuropoly/AugLab.git@r20260615",
-    "kornia==0.7.3",
+    # Exact pin: SmaugLab changes augmentation defaults between releases, and
+    # the bundled config only sets what it sets. Bump deliberately.
+    "smauglab==2.0.0",
 ]
 
 [project.scripts]
@@ -32,7 +33,7 @@ uroseg = "uroseg.cli:main"
 where = ["."]
 
 [tool.setuptools.package-data]
-"uroseg.resources.auglab" = ["*.json"]
+"uroseg.resources.smauglab" = ["*.json"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]
