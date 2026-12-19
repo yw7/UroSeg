@@ -188,43 +188,52 @@ def main() -> None:
     ]
     if n_npy == 2 * n_npz and n_npz > 0:
         train_cmd.append("--use_compressed")
-    print(f"Starting training (dataset {dataset_id}, fold {args.fold})...")
-    subprocess.run(train_cmd, check=True)
+    fold_dir = results_dir / nnunet_task / trainer_tag / f"fold_{args.fold}"
+    validation = fold_dir / "validation" / "summary.json"
+    if not validation.is_file() or not (fold_dir / "checkpoint_final.pth").is_file():
+        print(f"Starting training (dataset {dataset_id}, fold {args.fold})...")
+        subprocess.run(train_cmd, check=True)
 
-    date_tag = datetime.date.today().strftime("%Y%m%d")
-    zip_name = f"{nnunet_task}__{trainer_tag}__fold_{args.fold}_{date_tag}.zip"
-    zip_path = exports_dir / zip_name
-    (results_dir / nnunet_task / "ensembles").mkdir(parents=True, exist_ok=True)
-    print(f"Exporting model to {zip_path}...")
-    subprocess.run(
-        [
-            "nnUNetv2_export_model_to_zip",
-            "-d",
-            str(dataset_id),
-            "-o",
-            str(zip_path),
-            "-c",
-            "3d_fullres",
-            "-f",
-            str(args.fold),
-            "-tr",
-            "nnUNetTrainerDAExtGPU",
-        ],
-        check=True,
-    )
+    prefix = f"{nnunet_task}__{trainer_tag}__fold_{args.fold}_"
+    log_dates = []
+    for log in fold_dir.glob("training_log_*.txt"):
+        try:
+            log_dates.append(datetime.datetime.strptime(log.stem, "training_log_%Y_%m_%d_%H_%M_%S").date())
+        except ValueError:
+            continue
+    date_tag = min(log_dates, default=datetime.date.today()).strftime("%Y%m%d")
+    zip_path = exports_dir / f"{prefix}{date_tag}.zip"
+    if not zip_path.is_file():
+        (results_dir / nnunet_task / "ensembles").mkdir(parents=True, exist_ok=True)
+        print(f"Exporting model to {zip_path}...")
+        subprocess.run(
+            [
+                "nnUNetv2_export_model_to_zip",
+                "-d",
+                str(dataset_id),
+                "-o",
+                str(zip_path),
+                "-c",
+                "3d_fullres",
+                "-f",
+                str(args.fold),
+                "-tr",
+                "nnUNetTrainerDAExtGPU",
+            ],
+            check=True,
+        )
 
     images_ts = raw_dir / "imagesTs"
     labels_ts = raw_dir / "labelsTs"
-    test_pred_dir = (
-        results_dir / nnunet_task / trainer_tag / f"fold_{args.fold}" / "test"
-    )
-
-    if images_ts.exists() and _count_files(images_ts, "*.nii.gz") > 0:
+    test_pred_dir = fold_dir / "test"
+    cases = {img.name.rsplit("_", 1)[0] for img in images_ts.glob("*.nii.gz")}
+    if any(not (test_pred_dir / f"{case}.nii.gz").is_file() for case in cases):
         test_pred_dir.mkdir(parents=True, exist_ok=True)
         print("Predicting on test set...")
         subprocess.run(
             [
                 "nnUNetv2_predict",
+                "--continue_prediction",
                 "-d",
                 str(dataset_id),
                 "-i",
@@ -241,6 +250,8 @@ def main() -> None:
             check=True,
         )
 
+    summary_json = test_pred_dir / "summary.json"
+    if cases and not summary_json.is_file():
         if labels_ts.exists() and _count_files(labels_ts, "*.nii.gz") > 0:
             trainer_results_dir = results_dir / nnunet_task / trainer_tag
             print("Evaluating test predictions...")
@@ -256,12 +267,6 @@ def main() -> None:
                 ],
                 check=True,
             )
-            summary_json = test_pred_dir / "summary.json"
-            if summary_json.exists():
-                with zipfile.ZipFile(zip_path, "a") as zf:
-                    zf.write(
-                        summary_json, arcname=str(summary_json.relative_to(results_dir))
-                    )
 
     dataset_listing = results_dir / nnunet_task / "dataset_files.json"
     (results_dir / nnunet_task).mkdir(parents=True, exist_ok=True)
@@ -270,16 +275,14 @@ def main() -> None:
         if item.is_dir():
             listing[item.name] = sorted(f.name for f in item.iterdir())
     dataset_listing.write_text(json.dumps(listing, indent=2))
-    with zipfile.ZipFile(zip_path, "a") as zf:
-        zf.write(dataset_listing, arcname=str(dataset_listing.relative_to(results_dir)))
 
     splits_json = preprocessed_dir / "splits_final.json"
-    if splits_json.exists():
-        with zipfile.ZipFile(zip_path, "a") as zf:
-            zf.write(
-                splits_json,
-                arcname=str(splits_json.relative_to(preprocessed_dir.parent)),
-            )
+    with zipfile.ZipFile(zip_path, "a") as zf:
+        for path in (summary_json, dataset_listing, splits_json):
+            root = preprocessed_dir.parent if path == splits_json else results_dir
+            name = path.relative_to(root).as_posix()
+            if path.is_file() and name not in zf.namelist():
+                zf.write(path, arcname=name)
 
     print("\nTraining complete.")
     print(f"  Model: {results_dir / nnunet_task / trainer_tag / f'fold_{args.fold}'}")
