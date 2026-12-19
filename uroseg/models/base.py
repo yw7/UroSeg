@@ -106,6 +106,7 @@ def add_inference_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out-suffix", default="", help="Output filename suffix")
     parser.add_argument("--out-prefix", default="", help="Output filename prefix")
     parser.add_argument("--data-dir", default=None, help=data_dir_help())
+    parser.add_argument("--model-dir", type=Path, help="Load weights directly from this model directory")
     add_common_args(parser)
 
 
@@ -288,8 +289,11 @@ class SegModel:
         """CLI prediction: auto-install (or update to the pinned release), tqdm progress, predictor init once."""
         from uroseg.utils.utils import collect_niftis, resolve_data_path
 
-        data_path = resolve_data_path(args.data_dir)
-        model_dir = self._resolve_model_dir(data_path, auto_install=True)
+        model_dir = getattr(args, "model_dir", None)
+        if model_dir is None:
+            model_dir = self._resolve_model_dir(resolve_data_path(args.data_dir), auto_install=True)
+        elif not model_dir.is_dir():
+            sys.exit(f"Model directory not found: {model_dir}")
         inputs = collect_niftis(args.img)
         if not inputs:
             print(f"No NIfTI files found in {args.img}", file=sys.stderr)
