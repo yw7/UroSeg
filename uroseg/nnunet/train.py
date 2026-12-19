@@ -226,7 +226,7 @@ def main() -> None:
     images_ts = raw_dir / "imagesTs"
     labels_ts = raw_dir / "labelsTs"
     test_pred_dir = fold_dir / "test"
-    cases = {img.name.rsplit("_", 1)[0] for img in images_ts.glob("*.nii.gz")}
+    cases = {img.name.removesuffix("_0000.nii.gz") for img in images_ts.glob("*_0000.nii.gz")}
     if any(not (test_pred_dir / f"{case}.nii.gz").is_file() for case in cases):
         test_pred_dir.mkdir(parents=True, exist_ok=True)
         print("Predicting on test set...")
