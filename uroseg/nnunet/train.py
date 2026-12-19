@@ -8,7 +8,6 @@ import sys
 import zipfile
 from pathlib import Path
 
-from uroseg.nnunet.resume import evaluated, ready, test_inputs, reusable_export
 import uroseg.utils.utils as _utils
 from uroseg.utils.utils import data_dir_help
 from uroseg.nnunet.helpers import setup_env, extract_dataset_id, generate_dataset_json
@@ -132,29 +131,19 @@ def main() -> None:
 
     preprocessed_dir = training_path / "nnUNet" / "preprocessed" / nnunet_task
 
-    results_dir = training_path / "nnUNet" / "results"
-    exports_dir = training_path / "nnUNet" / "exports"
-    exports_dir.mkdir(parents=True, exist_ok=True)
-    trainer_tag = "nnUNetTrainerDAExtGPU__nnUNetPlans__3d_fullres"
-
-    trainer_results_dir = results_dir / nnunet_task / trainer_tag
-    fold_dir = trainer_results_dir / f"fold_{args.fold}"
-    checkpoint = fold_dir / "checkpoint_final.pth"
-    trained = ready(checkpoint)
-
-    if not trained and not (preprocessed_dir / "dataset_fingerprint.json").exists():
+    if not (preprocessed_dir / "dataset_fingerprint.json").exists():
         print("Extracting dataset fingerprint...")
         subprocess.run(
             ["nnUNetv2_extract_fingerprint", "-d", str(dataset_id)], check=True
         )
 
-    if not trained and not (preprocessed_dir / "nnUNetPlans.json").exists():
+    if not (preprocessed_dir / "nnUNetPlans.json").exists():
         print("Planning experiment...")
         subprocess.run(["nnUNetv2_plan_experiment", "-d", str(dataset_id)], check=True)
 
     plans_file = preprocessed_dir / "nnUNetPlans.json"
     data_identifier = "nnUNetPlans_3d_fullres"
-    if not trained and plans_file.exists():
+    if plans_file.exists():
         plans = json.loads(plans_file.read_text())
         identifier = (
             plans.get("configurations", {}).get("3d_fullres", {}).get("data_identifier")
@@ -165,9 +154,7 @@ def main() -> None:
 
     n_labels = _count_files(labels_tr, "*.nii.gz")
     n_pkl = _count_files(preprocessed_data_dir, "*.pkl")
-    if trained:
-        print(f"Skipping preprocessing and training: {checkpoint}")
-    elif not preprocessed_data_dir.exists() or n_pkl != n_labels:
+    if not preprocessed_data_dir.exists() or n_pkl != n_labels:
         reason = (
             f"{preprocessed_data_dir.name} not found"
             if not preprocessed_data_dir.exists()
@@ -180,6 +167,11 @@ def main() -> None:
         )
     else:
         print(f"Preprocessing already done ({n_pkl} samples), skipping.")
+
+    results_dir = training_path / "nnUNet" / "results"
+    exports_dir = training_path / "nnUNet" / "exports"
+    exports_dir.mkdir(parents=True, exist_ok=True)
+    trainer_tag = "nnUNetTrainerDAExtGPU__nnUNetPlans__3d_fullres"
 
     n_npy = _count_files(preprocessed_data_dir, "*.npy")
     n_npz = _count_files(preprocessed_data_dir, "*.npz")
@@ -196,91 +188,15 @@ def main() -> None:
     ]
     if n_npy == 2 * n_npz and n_npz > 0:
         train_cmd.append("--use_compressed")
-    if not trained:
+    fold_dir = results_dir / nnunet_task / trainer_tag / f"fold_{args.fold}"
+    validation = fold_dir / "validation" / "summary.json"
+    if not validation.is_file() or not (fold_dir / "checkpoint_final.pth").is_file():
         print(f"Starting training (dataset {dataset_id}, fold {args.fold})...")
         subprocess.run(train_cmd, check=True)
 
-    images_ts = raw_dir / "imagesTs"
-    labels_ts = raw_dir / "labelsTs"
-    test_pred_dir = fold_dir / "test"
-    summary_json = test_pred_dir / "summary.json"
-    images, labels, pending = test_inputs(raw_dir, test_pred_dir, checkpoint)
-    if pending:
-        test_pred_dir.mkdir(parents=True, exist_ok=True)
-        # nnU-Net skips any existing path, including stale predictions.
-        for name in pending:
-            (test_pred_dir / name).unlink(missing_ok=True)
-        print("Predicting on test set...")
-        subprocess.run(
-            [
-                "nnUNetv2_predict",
-                "--continue_prediction",
-                "-d",
-                str(dataset_id),
-                "-i",
-                str(images_ts),
-                "-o",
-                str(test_pred_dir),
-                "-f",
-                str(args.fold),
-                "-c",
-                "3d_fullres",
-                "-tr",
-                "nnUNetTrainerDAExtGPU",
-            ],
-            check=True,
-        )
-
-        _, _, remaining = test_inputs(raw_dir, test_pred_dir, checkpoint)
-        if remaining:
-            raise RuntimeError(f"Missing or invalid test predictions: {remaining[:5]}")
-    elif images:
-        print("Skipping prediction: all test outputs are current.")
-
-    metadata = [trainer_results_dir / name for name in ("dataset.json", "plans.json")]
-    if labels:
-        if pending or not evaluated(summary_json, labels, metadata):
-            print("Evaluating test predictions...")
-            subprocess.run(
-                [
-                    "nnUNetv2_evaluate_folder",
-                    str(labels_ts),
-                    str(test_pred_dir),
-                    "-djfile",
-                    str(trainer_results_dir / "dataset.json"),
-                    "-pfile",
-                    str(trainer_results_dir / "plans.json"),
-                ],
-                check=True,
-            )
-        else:
-            print("Skipping evaluation: summary.json is current.")
-
-    dataset_listing = results_dir / nnunet_task / "dataset_files.json"
-    (results_dir / nnunet_task).mkdir(parents=True, exist_ok=True)
-    listing: dict[str, list[str]] = {}
-    for item in sorted(raw_dir.iterdir()):
-        if item.is_dir():
-            listing[item.name] = sorted(f.name for f in item.iterdir())
-    contents = json.dumps(listing, indent=2)
-    if not dataset_listing.exists() or dataset_listing.read_text() != contents:
-        dataset_listing.write_text(contents)
-    extras = [dataset_listing]
-    if labels:
-        extras.append(summary_json)
-    splits_json = preprocessed_dir / "splits_final.json"
-    if splits_json.exists():
-        extras.append(splits_json)
-
-    def archive_name(path):
-        base = preprocessed_dir.parent if path == splits_json else results_dir
-        return path.relative_to(base).as_posix()
-
     prefix = f"{nnunet_task}__{trainer_tag}__fold_{args.fold}_"
-    candidates = sorted(exports_dir.glob(prefix + "*.zip"), reverse=True)
-    zip_path = candidates[0] if candidates else None
-    required = [checkpoint, *metadata]
-    if not reusable_export(zip_path, required, extras, archive_name, (summary_json, splits_json)):
+    zip_path = max(exports_dir.glob(prefix + "????????.zip"), default=None)
+    if zip_path is None:
         date_tag = datetime.date.today().strftime("%Y%m%d")
         zip_path = exports_dir / f"{prefix}{date_tag}.zip"
         (results_dir / nnunet_task / "ensembles").mkdir(parents=True, exist_ok=True)
@@ -302,14 +218,66 @@ def main() -> None:
             check=True,
         )
 
-    else:
-        print(f"Reusing export: {zip_path}")
+    images_ts = raw_dir / "imagesTs"
+    labels_ts = raw_dir / "labelsTs"
+    test_pred_dir = fold_dir / "test"
+    cases = {img.name.rsplit("_", 1)[0] for img in images_ts.glob("*.nii.gz")}
+    if any(not (test_pred_dir / f"{case}.nii.gz").is_file() for case in cases):
+        test_pred_dir.mkdir(parents=True, exist_ok=True)
+        print("Predicting on test set...")
+        subprocess.run(
+            [
+                "nnUNetv2_predict",
+                "--continue_prediction",
+                "-d",
+                str(dataset_id),
+                "-i",
+                str(images_ts),
+                "-o",
+                str(test_pred_dir),
+                "-f",
+                str(args.fold),
+                "-c",
+                "3d_fullres",
+                "-tr",
+                "nnUNetTrainerDAExtGPU",
+            ],
+            check=True,
+        )
 
-    with zipfile.ZipFile(zip_path, "a") as archive:
-        for path in extras:
-            name = archive_name(path)
-            if name not in archive.namelist():
-                archive.write(path, arcname=name)
+    summary_json = test_pred_dir / "summary.json"
+    if cases and not summary_json.is_file():
+        if labels_ts.exists() and _count_files(labels_ts, "*.nii.gz") > 0:
+            trainer_results_dir = results_dir / nnunet_task / trainer_tag
+            print("Evaluating test predictions...")
+            subprocess.run(
+                [
+                    "nnUNetv2_evaluate_folder",
+                    str(labels_ts),
+                    str(test_pred_dir),
+                    "-djfile",
+                    str(trainer_results_dir / "dataset.json"),
+                    "-pfile",
+                    str(trainer_results_dir / "plans.json"),
+                ],
+                check=True,
+            )
+
+    dataset_listing = results_dir / nnunet_task / "dataset_files.json"
+    (results_dir / nnunet_task).mkdir(parents=True, exist_ok=True)
+    listing: dict[str, list[str]] = {}
+    for item in sorted(raw_dir.iterdir()):
+        if item.is_dir():
+            listing[item.name] = sorted(f.name for f in item.iterdir())
+    dataset_listing.write_text(json.dumps(listing, indent=2))
+
+    splits_json = preprocessed_dir / "splits_final.json"
+    with zipfile.ZipFile(zip_path, "a") as zf:
+        for path in (summary_json, dataset_listing, splits_json):
+            root = preprocessed_dir.parent if path == splits_json else results_dir
+            name = path.relative_to(root).as_posix()
+            if path.is_file() and name not in zf.namelist():
+                zf.write(path, arcname=name)
 
     print("\nTraining complete.")
     print(f"  Model: {results_dir / nnunet_task / trainer_tag / f'fold_{args.fold}'}")
