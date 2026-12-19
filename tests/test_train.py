@@ -518,7 +518,7 @@ def test_bundled_aug_config_is_valid_smauglab(tmp_path):
     )
     out = subprocess.run(
         [sys.executable, "-c", code, bundled, str(flat)],
-        capture_output=True,
+        stdout=subprocess.PIPE,
         text=True,
         check=True,
     )
