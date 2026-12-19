@@ -218,7 +218,12 @@ def test_train_generates_dataset_json(tmp_path):
     assert data["file_ending"] == ".nii.gz"
 
 
-def test_train_calls_nnunet_train(tmp_path):
+_TRAINER = "nnUNetTrainerDAExtGPU__nnUNetPlans__3d_fullres"
+
+
+@pytest.mark.parametrize("checkpoint", [False, True])
+@pytest.mark.parametrize("validation", [False, True])
+def test_train_calls_nnunet_train(tmp_path, checkpoint, validation):
     from uroseg.nnunet.train import main
     from uroseg.models.bladder import Bladder
 
@@ -231,6 +236,13 @@ def test_train_calls_nnunet_train(tmp_path):
     )
     preprocessed_dir = tmp_path / "nnUNet" / "preprocessed" / "Dataset010_Bladder"
     preprocessed_dir.mkdir(parents=True)
+
+    fold = tmp_path / "nnUNet" / "results" / raw_dir.name / _TRAINER / "fold_0"
+    (fold / "validation").mkdir(parents=True)
+    if checkpoint:
+        (fold / "checkpoint_final.pth").touch()
+    if validation:
+        (fold / "validation" / "summary.json").write_text("{}")
 
     # Create a mock module
     mock_module = MagicMock()
@@ -261,15 +273,75 @@ def test_train_calls_nnunet_train(tmp_path):
         ):
             main()
 
-    # nnUNetv2_train must have been called
     called_cmds = [call_args[0][0] for call_args in mock_run.call_args_list]
     train_calls = [cmd for cmd in called_cmds if cmd[0] == "nnUNetv2_train"]
+    if checkpoint and validation:
+        assert not train_calls
+        return
     assert len(train_calls) == 1
     train_cmd = train_calls[0]
     assert "10" in train_cmd  # dataset_id
     assert "3d_fullres" in train_cmd
     assert "0" in train_cmd  # fold
     assert "nnUNetTrainerDAExtGPU" in train_cmd
+
+
+def test_resume_predictions_and_export(tmp_path):
+    import zipfile
+    from uroseg.nnunet.train import main
+
+    root = tmp_path / "nnUNet"
+    task = "Dataset010_Bladder"
+    raw = root / "raw" / task
+    fold = root / "results" / task / _TRAINER / "fold_0"
+    test = fold / "test"
+    pre = root / "preprocessed" / task
+    exports = root / "exports"
+    for folder in (raw / "imagesTr", raw / "imagesTs", raw / "labelsTs",
+                   fold / "validation", test, pre / "nnUNetPlans_3d_fullres", exports):
+        folder.mkdir(parents=True)
+    (fold / "validation" / "summary.json").write_text("{}")
+    (fold / "checkpoint_final.pth").touch()
+    (pre / "splits_final.json").write_text("[]")
+    (pre / "dataset_fingerprint.json").write_text("{}")
+    (pre / "nnUNetPlans.json").write_text("{}")
+    for case in ("case_a", "case_b"):
+        (raw / "imagesTs" / f"{case}_0000.nii.gz").touch()
+        (raw / "labelsTs" / f"{case}.nii.gz").touch()
+    (test / "case_a.nii.gz").touch()
+    prefix = f"{task}__{_TRAINER}__fold_0_"
+    latest = exports / f"{prefix}20260102.zip"
+    older = exports / f"{prefix}20260101.zip"
+    for path in (latest, older):
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("model", b"weights")
+
+    with (
+        patch("sys.argv", ["uroseg", "bladder", "-d", str(tmp_path)]),
+        patch("smauglab.add_trainer.add_trainer"),
+        patch("uroseg.nnunet.train.generate_dataset_json", return_value={}),
+        patch("uroseg.utils.utils.load_model_module", return_value=MagicMock(NNUNET_TASK=task)),
+        patch("uroseg.nnunet.train.subprocess.run") as run,
+    ):
+        main()
+        commands = [call.args[0] for call in run.call_args_list]
+        assert [c[0] for c in commands] == ["nnUNetv2_predict", "nnUNetv2_evaluate_folder"]
+        assert "--continue_prediction" in commands[0]
+
+        (test / "case_b.nii.gz").touch()
+        (test / "summary.json").write_text("{}")
+        run.reset_mock()
+        main()
+        main()
+        run.assert_not_called()
+
+    with zipfile.ZipFile(older) as archive:
+        assert archive.namelist() == ["model"]
+    with zipfile.ZipFile(latest) as archive:
+        assert sorted(archive.namelist()) == sorted([
+            "model", f"{task}/dataset_files.json", f"{task}/splits_final.json",
+            f"{task}/{_TRAINER}/fold_0/test/summary.json",
+        ])
 
 
 def test_train_skips_preprocess_if_done(tmp_path):
