@@ -411,7 +411,7 @@ def test_load_model_module_invalid_organ_raises():
         load_model_module("nonexistent_organ_xyz")
 
 
-def test_local_results_dir(tmp_path):
+def test_local_model_dir(tmp_path):
     from uroseg.models.base import add_inference_args
 
     model = prostate_mod.Prostate()
@@ -419,17 +419,14 @@ def test_local_results_dir(tmp_path):
     add_inference_args(parser)
     img = tmp_path / "scan.nii.gz"
     img.touch()
-    args = parser.parse_args([str(img), "--results-dir", str(tmp_path), "--fold", "1"])
-    trainer = tmp_path / model.nnunet_task / "trainer"
+    local = tmp_path / "local-model"
+    args = parser.parse_args([str(img), "--model-dir", str(local), "--fold", "1"])
     with patch.object(model, "_resolve_model_dir") as installed, patch.object(
         model, "init_predictor"
     ) as init, patch.object(model, "_predict_batch", return_value=[]):
-        with pytest.raises(SystemExit, match="found 0"):
+        with pytest.raises(SystemExit, match="Model directory not found"):
             model.predict_cli(args)
-        (trainer / "fold_1").mkdir(parents=True)
+        local.mkdir()
         model.predict_cli(args)
-        init.assert_called_once_with(trainer, fold=1, device=args.device)
-        (trainer.parent / "other" / "fold_1").mkdir(parents=True)
-        with pytest.raises(SystemExit, match="found 2"):
-            model.predict_cli(args)
+        init.assert_called_once_with(local, fold=1, device=args.device)
         installed.assert_not_called()
