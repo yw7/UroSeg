@@ -106,6 +106,7 @@ def add_inference_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out-suffix", default="", help="Output filename suffix")
     parser.add_argument("--out-prefix", default="", help="Output filename prefix")
     parser.add_argument("--data-dir", default=None, help=data_dir_help())
+    parser.add_argument("--results-dir", type=Path, help="Use local nnUNet/results instead of installed weights")
     add_common_args(parser)
 
 
@@ -288,8 +289,14 @@ class SegModel:
         """CLI prediction: auto-install (or update to the pinned release), tqdm progress, predictor init once."""
         from uroseg.utils.utils import collect_niftis, resolve_data_path
 
-        data_path = resolve_data_path(args.data_dir)
-        model_dir = self._resolve_model_dir(data_path, auto_install=True)
+        if getattr(args, "results_dir", None) is not None:
+            dataset = args.results_dir / self.nnunet_task
+            folds = list(dataset.glob(f"*/fold_{args.fold}"))
+            if len(folds) != 1:
+                sys.exit(f"Expected one model for fold {args.fold} in {dataset}, found {len(folds)}")
+            model_dir = folds[0].parent
+        else:
+            model_dir = self._resolve_model_dir(resolve_data_path(args.data_dir), auto_install=True)
         inputs = collect_niftis(args.img)
         if not inputs:
             print(f"No NIfTI files found in {args.img}", file=sys.stderr)
