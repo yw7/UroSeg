@@ -310,8 +310,10 @@ def test_resume_predictions_and_export(tmp_path):
         (raw / "labelsTs" / f"{case}.nii.gz").touch()
     (test / "case_a.nii.gz").touch()
     prefix = f"{task}__{_TRAINER}__fold_0_"
-    latest = exports / f"{prefix}20260102.zip"
-    older = exports / f"{prefix}20260101.zip"
+    for stamp in ("2026_10_2_09_15_31", "2026_10_2_09_15_30", "2026_9_30_18_00_00"):
+        (fold / f"training_log_{stamp}.txt").touch()
+    latest = exports / f"{prefix}20261002_091531.zip"
+    older = exports / f"{prefix}20261002_091530.zip"
     for path in (latest, older):
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr("model", b"weights")
@@ -334,6 +336,13 @@ def test_resume_predictions_and_export(tmp_path):
         main()
         main()
         run.assert_not_called()
+
+        (fold / "training_log_2026_10_2_09_15_32.txt").touch()
+        main()
+        run.assert_called_once()
+        cmd = run.call_args.args[0]
+        assert cmd[0] == "nnUNetv2_export_model_to_zip"
+        assert cmd[cmd.index("-o") + 1] == str(exports / f"{prefix}20261002_091532.zip")
 
     with zipfile.ZipFile(older) as archive:
         assert archive.namelist() == ["model"]

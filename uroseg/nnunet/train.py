@@ -195,10 +195,16 @@ def main() -> None:
         subprocess.run(train_cmd, check=True)
 
     prefix = f"{nnunet_task}__{trainer_tag}__fold_{args.fold}_"
-    zip_path = max(exports_dir.glob(prefix + "????????.zip"), default=None)
-    if zip_path is None:
-        date_tag = datetime.date.today().strftime("%Y%m%d")
-        zip_path = exports_dir / f"{prefix}{date_tag}.zip"
+    timestamps = []
+    for log in fold_dir.glob("training_log_*.txt"):
+        try:
+            timestamps.append(datetime.datetime.strptime(log.stem, "training_log_%Y_%m_%d_%H_%M_%S"))
+        except ValueError:
+            continue
+    date_tag = (max(timestamps).strftime("%Y%m%d_%H%M%S") if timestamps
+                else datetime.date.today().strftime("%Y%m%d"))
+    zip_path = exports_dir / f"{prefix}{date_tag}.zip"
+    if not zip_path.is_file():
         (results_dir / nnunet_task / "ensembles").mkdir(parents=True, exist_ok=True)
         print(f"Exporting model to {zip_path}...")
         subprocess.run(
