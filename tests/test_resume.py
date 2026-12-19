@@ -56,13 +56,12 @@ class ResumeTests(TestCase):
                 patch.object(train._utils, "load_model_module", return_value=MagicMock(NNUNET_TASK=task)),
                 patch.object(train, "generate_dataset_json", return_value={}),
                 patch.object(train.subprocess, "run", side_effect=run),
-                patch("uroseg.nnunet.resume.check_grid", return_value=True) as grid,
             ):
-                grid.return_value = False
-                with self.assertRaisesRegex(ValueError, "geometry mismatch"):
-                    train.main()
-                self.assertEqual(calls, [])
-                grid.return_value = True
+                # Geometry errors should come from nnU-Net without re-predicting.
+                with patch.object(train.subprocess, "run", side_effect=ValueError("shape mismatch")) as failed:
+                    with self.assertRaisesRegex(ValueError, "shape mismatch"):
+                        train.main()
+                    self.assertEqual(failed.call_args.args[0][0], "nnUNetv2_evaluate_folder")
                 train.main()
                 self.assertEqual(calls, ["nnUNetv2_evaluate_folder", "nnUNetv2_export_model_to_zip"])
                 calls.clear()
