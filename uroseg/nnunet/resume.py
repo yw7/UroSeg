@@ -1,6 +1,8 @@
 """Checks for reusing nnU-Net test artifacts across CLI invocations."""
 
 import json
+import zipfile
+import zlib
 from pathlib import Path
 
 
@@ -44,4 +46,34 @@ def evaluated(summary, labels, metadata):
         cases = [Path(row["prediction_file"]).name for row in data["metric_per_case"]]
         return "mean" in data and len(cases) == len(labels) and set(cases) == labels.keys()
     except (ValueError, KeyError, TypeError):
+        return False
+
+
+def reusable_export(path, required, extras, archive_name, optional):
+    if path is None:
+        return False
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = set(archive.namelist())
+            if any(p not in extras and archive_name(p) in names for p in optional):
+                return False
+            # Reading to EOF verifies CRC while comparing large weights in chunks.
+            checked = set()
+            for source in required + extras:
+                name = archive_name(source)
+                if source in extras and name not in names:
+                    continue  # Append missing reports after a previous interruption.
+                with archive.open(name) as stored, source.open("rb") as current:
+                    while chunk := stored.read(1024 * 1024):
+                        if chunk != current.read(len(chunk)):
+                            return False
+                    if current.read(1):
+                        return False
+                checked.add(name)
+            for name in names - checked:
+                with archive.open(name) as member:
+                    while member.read(1024 * 1024):
+                        pass
+            return len(names) == len(archive.infolist())
+    except (OSError, KeyError, zipfile.BadZipFile, EOFError, zlib.error):
         return False

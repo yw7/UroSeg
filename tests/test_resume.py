@@ -30,20 +30,26 @@ class ResumeTests(TestCase):
                          raw / "imagesTs" / "a_0000.nii.gz", label, pred):
                 path.write_bytes(b"fixture")
 
+            other = output / "b.nii.gz"
+            for path in (raw / "imagesTs" / "b_0000.nii.gz", raw / "labelsTs" / other.name, other):
+                path.write_bytes(b"current")
             calls = []
 
             def run(cmd, check):
                 calls.append(cmd[0])
                 if cmd[0] == "nnUNetv2_predict":
                     self.assertIn("--continue_prediction", cmd)
+                    self.assertFalse(pred.exists())
+                    self.assertEqual(other.read_bytes(), b"current")
                     pred.write_bytes(b"prediction")
                 elif cmd[0] == "nnUNetv2_evaluate_folder":
                     summary.write_text(json.dumps({
-                        "mean": {}, "metric_per_case": [{"prediction_file": str(pred)}]
+                        "mean": {}, "metric_per_case": [{"prediction_file": str(p)} for p in (pred, other)]
                     }))
                 elif cmd[0] == "nnUNetv2_export_model_to_zip":
                     with zipfile.ZipFile(cmd[cmd.index("-o") + 1], "w") as z:
-                        z.write(checkpoint, checkpoint.relative_to(results))
+                        for path in (checkpoint, model / "dataset.json", model / "plans.json"):
+                            z.write(path, path.relative_to(results))
                 else:
                     self.fail(cmd)
 
@@ -76,3 +82,15 @@ class ResumeTests(TestCase):
                 self.assertEqual(calls, ["nnUNetv2_predict", "nnUNetv2_evaluate_folder"])
                 with zipfile.ZipFile(next((root / "exports").glob("*.zip"))) as z:
                     self.assertEqual(z.namelist().count(summary.relative_to(results).as_posix()), 1)
+
+                calls.clear()
+                (model / "plans.json").write_bytes(b"changed")
+                os.utime(pred, (1, 1))
+                train.main()
+                self.assertEqual(calls, ["nnUNetv2_predict", "nnUNetv2_evaluate_folder",
+                                         "nnUNetv2_export_model_to_zip"])
+
+                calls.clear()
+                next((root / "exports").glob("*.zip")).write_bytes(b"broken")
+                train.main()
+                self.assertEqual(calls, ["nnUNetv2_export_model_to_zip"])
