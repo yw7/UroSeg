@@ -201,7 +201,7 @@ def main() -> None:
             log_dates.append(datetime.datetime.strptime(log.stem, "training_log_%Y_%m_%d_%H_%M_%S").date())
         except ValueError:
             continue
-    date_tag = max(log_dates, default=datetime.date.today()).strftime("%Y%m%d")
+    date_tag = min(log_dates, default=datetime.date.today()).strftime("%Y%m%d")
     zip_path = exports_dir / f"{prefix}{date_tag}.zip"
     if not zip_path.is_file():
         (results_dir / nnunet_task / "ensembles").mkdir(parents=True, exist_ok=True)

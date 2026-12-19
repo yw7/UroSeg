@@ -312,9 +312,9 @@ def test_resume_predictions_and_export(tmp_path):
     prefix = f"{task}__{_TRAINER}__fold_0_"
     for stamp in ("2026_10_2_09_15_31", "2026_10_2_09_15_30", "2026_9_30_18_00_00"):
         (fold / f"training_log_{stamp}.txt").touch()
-    latest = exports / f"{prefix}20261002.zip"
-    older = exports / f"{prefix}20260930.zip"
-    for path in (latest, older):
+    later = exports / f"{prefix}20261002.zip"
+    first = exports / f"{prefix}20260930.zip"
+    for path in (first, later):
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr("model", b"weights")
 
@@ -334,23 +334,15 @@ def test_resume_predictions_and_export(tmp_path):
         (test / "summary.json").write_text("{}")
         run.reset_mock()
         main()
-        main()
-        run.assert_not_called()
-
-        (fold / "training_log_2026_10_2_09_15_32.txt").touch()
-        main()
         run.assert_not_called()
 
         (fold / "training_log_2026_10_3_08_00_00.txt").touch()
         main()
-        run.assert_called_once()
-        cmd = run.call_args.args[0]
-        assert cmd[0] == "nnUNetv2_export_model_to_zip"
-        assert cmd[cmd.index("-o") + 1] == str(exports / f"{prefix}20261003.zip")
+        run.assert_not_called()
 
-    with zipfile.ZipFile(older) as archive:
+    with zipfile.ZipFile(later) as archive:
         assert archive.namelist() == ["model"]
-    with zipfile.ZipFile(latest) as archive:
+    with zipfile.ZipFile(first) as archive:
         assert sorted(archive.namelist()) == sorted([
             "model", f"{task}/dataset_files.json", f"{task}/splits_final.json",
             f"{task}/{_TRAINER}/fold_0/test/summary.json",
