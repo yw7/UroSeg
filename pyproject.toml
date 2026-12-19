@@ -24,6 +24,7 @@ train = [
     # Exact pin: SmaugLab changes augmentation defaults between releases, and
     # the bundled config only sets what it sets. Bump deliberately.
     "smauglab==2.0.0",
+    "torch<2.16",  # Kornia uses torch.jit.script via SmaugLab.
 ]
 
 [project.scripts]
